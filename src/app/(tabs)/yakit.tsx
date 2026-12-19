@@ -61,9 +61,9 @@ export default function FuelScreen() {
               <Stat
                 label="Ort. tüketim"
                 value={avg ? `${formatNumber(avg, 1)}` : '—'}
-                sub={avg ? `${unit}/100 km` : '2 kayıt gerekli'}
+                sub={avg ? `${unit}/100 km` : records.length < 2 ? '2 kayıt gerekli' : 'km farkı gerekli'}
               />
-              <Stat label="Son depo" value={last ? formatNumber(last.per100, 1) : '—'} sub={last ? `${unit}/100 km` : ' '} />
+              <Stat label="Son alım" value={last ? formatNumber(last.per100, 1) : '—'} sub={last ? `${unit}/100 km` : ' '} />
             </View>
           </Card>
 

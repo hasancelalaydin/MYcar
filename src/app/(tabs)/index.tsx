@@ -7,7 +7,7 @@ import { VehicleSwitcher } from '@/components/VehicleSwitcher';
 import { analyze, currentKm, upcomingDocs } from '@/lib/analytics';
 import { daysUntil, formatDate, monthKey, relativeDays, todayISO } from '@/lib/date';
 import { formatKm, formatMoney, formatNumber } from '@/lib/format';
-import { DOC_INFO, DOC_ORDER, FUEL_LABEL, priceKeyFor, seasonalTips } from '@/lib/knowledge';
+import { DOC_INFO, DOC_ORDER, FUEL_LABEL, FUEL_UNIT, priceKeyFor, seasonalTips, vehicleIcon } from '@/lib/knowledge';
 import { provinceName } from '@/lib/opet';
 import { useStore } from '@/lib/store';
 import { colors, radius, shadow, space, urgencyColor } from '@/theme';
@@ -25,7 +25,7 @@ export default function HomeScreen() {
           <IconCircle name="car-sport" color={colors.white} bg="rgba(255,255,255,0.18)" size={64} />
           <Text style={[s.heroTitle, { marginTop: space.md }]}>Dijital araç asistanın</Text>
           <Text style={s.heroText}>
-            Sigorta, kasko ve muayene tarihlerini hatırlatır; bakım ve yakıt masraflarını tek yerde toplayıp analiz eder.
+            Sigorta, kasko ve muayene tarihlerini hatırlatır; bakım ve yakıt masraflarını yapay zekâ ile analiz eder, arızaların olası nedenini tahmin eder.
           </Text>
           <Button title="İlk aracını ekle" icon="add" variant="secondary" onPress={() => router.push('/arac/ekle')} style={{ marginTop: space.lg, alignSelf: 'stretch' }} />
         </View>
@@ -86,7 +86,7 @@ function Dashboard({ greeting }: { greeting: string }) {
 
       <Pressable style={s.hero} onPress={() => router.push(`/arac/ekle?id=${vehicle.id}`)}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <IconCircle name="car-sport" color={colors.white} bg="rgba(255,255,255,0.18)" size={48} />
+          <IconCircle name={vehicleIcon(vehicle)} color={colors.white} bg="rgba(255,255,255,0.18)" size={48} />
           <View style={{ flex: 1 }}>
             <Text style={s.heroTitle} numberOfLines={1}>
               {vehicle.brand} {vehicle.model}
@@ -138,7 +138,7 @@ function Dashboard({ greeting }: { greeting: string }) {
           </View>
           <Text style={s.bigValue}>{formatMoney(monthTotal)}</Text>
           <Text style={s.tiny}>
-            {summary.avgPer100 ? `Ort. ${formatNumber(summary.avgPer100, 1)} L/100 km` : 'Analiz için dokun'}
+            {summary.avgPer100 ? `Ort. ${formatNumber(summary.avgPer100, 1)} ${FUEL_UNIT[vehicle.fuelType]}/100 km` : 'Analiz için dokun'}
           </Text>
         </Card>
       </View>
@@ -158,6 +158,15 @@ function Dashboard({ greeting }: { greeting: string }) {
           </Pressable>
         ))}
       </View>
+
+      <Card style={s.aiCard} onPress={() => router.push('/asistan')}>
+        <IconCircle name="sparkles" color={colors.white} bg="#7C3AED" size={42} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.stepTitle}>Yapay zekâ arıza asistanı</Text>
+          <Text style={s.muted}>Aracında bir belirti mi var? Yaz, olası nedenini söyleyeyim.</Text>
+        </View>
+        <Icon name="chevron-forward" size={18} color={colors.textFaint} />
+      </Card>
 
       <SectionTitle action="Tümü" onAction={() => router.push('/belgeler')}>
         Yaklaşan hatırlatmalar
@@ -241,4 +250,5 @@ const s = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   addMissing: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   addMissingText: { color: colors.primary, fontWeight: '600', fontSize: 14 },
+  aiCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: '#F5F3FF', borderWidth: 1, borderColor: '#DDD6FE' },
 });

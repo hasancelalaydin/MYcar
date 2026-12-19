@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Badge, Card, EmptyState, Fab, Row, SectionTitle, Stat, TabScreen } from '@/components/ui';
 import { VehicleSwitcher } from '@/components/VehicleSwitcher';
+import { predictedText } from '@/lib/ai/usage';
 import { maintenanceDue } from '@/lib/analytics';
 import { addMonths, formatDate, monthKey, monthLabel, todayISO } from '@/lib/date';
 import { formatKm, formatMoney, formatNumber } from '@/lib/format';
@@ -84,6 +85,7 @@ export default function MaintenanceScreen() {
                   const parts: string[] = [];
                   if (d.kmLeft !== undefined) parts.push(d.kmLeft > 0 ? `${formatNumber(d.kmLeft)} km kaldı` : `${formatNumber(-d.kmLeft)} km geçti`);
                   if (d.lastRecord.nextDate) parts.push(formatDate(d.lastRecord.nextDate));
+                  else if (d.predictedDate) parts.push(predictedText(d.predictedDate));
                   return (
                     <Row
                       key={d.category}

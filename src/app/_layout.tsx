@@ -7,6 +7,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '@/lib/store';
 import { colors } from '@/theme';
 
+// Bir ekran doğrudan açılsa bile (bildirim, bağlantı, tarayıcıda sayfa yenileme) altında sekmeler olsun; geri tuşu hep çalışsın
+export const unstable_settings = { anchor: '(tabs)' };
+
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const theme = {
@@ -27,15 +30,19 @@ function RootStack() {
         headerTintColor: colors.primary,
         headerTitleStyle: { color: colors.text, fontWeight: '700' },
         headerBackButtonDisplayMode: 'minimal',
+        // iOS 26+: başlık varsayılan olarak yarı saydam; içerik altına girmesin diye düz renk veriyoruz.
+        headerTransparent: false,
+        headerStyle: { backgroundColor: colors.card },
         contentStyle: { backgroundColor: colors.bg },
       }}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Geri' }} />
       <Stack.Screen name="arac/ekle" options={{ title: 'Araç Ekle' }} />
       <Stack.Screen name="bakim/ekle" options={{ title: 'Bakım / Onarım Kaydı' }} />
       <Stack.Screen name="yakit/ekle" options={{ title: 'Yakıt Alımı' }} />
       <Stack.Screen name="belge/ekle" options={{ title: 'Hatırlatıcı' }} />
       <Stack.Screen name="park" options={{ title: 'Park Yerim' }} />
       <Stack.Screen name="analiz" options={{ title: 'Akıllı Analiz' }} />
+      <Stack.Screen name="asistan" options={{ title: 'Yapay Zekâ Asistanı' }} />
       <Stack.Screen name="ayarlar" options={{ title: 'Ayarlar' }} />
     </Stack>
   );

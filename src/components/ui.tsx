@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
   type ViewStyle,
@@ -67,7 +68,10 @@ export function FormScreen({ children, footer }: { children: ReactNode; footer?:
       style={{ flex: 1, backgroundColor: colors.bg }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
-      <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.formContent}
+        keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior="automatic">
         {children}
       </ScrollView>
       {footer ? (
@@ -163,9 +167,23 @@ export function Field({
   suffix,
   onFocus,
   onBlur,
+  onChangeText,
   ...props
 }: TextInputProps & { label: string; hint?: string; error?: string; suffix?: string }) {
   const [focused, setFocused] = useState(false);
+  // Sayı alanlarına harf yazılamasın (telefonda klavye zaten sayısal; bilgisayarda bu filtre korur).
+  const kb = props.keyboardType;
+  const onlyNumbers = kb === 'number-pad' || kb === 'numeric' || kb === 'decimal-pad';
+  const allowed = kb === 'number-pad' ? /[^0-9]/g : /[^0-9.,]/g;
+  // Ondalık alanlarda en fazla bir virgül olabilir ("12,5,3" gibi girişler engellenir)
+  const clean = (t: string) => {
+    const v = t.replace(allowed, '');
+    const i = v.indexOf(',');
+    return i < 0 ? v : v.slice(0, i + 1) + v.slice(i + 1).replace(/,/g, '');
+  };
+  const handleChange = onChangeText && onlyNumbers ? (t: string) => onChangeText(clean(t)) : onChangeText;
+  // Aşırı uzun girişleri engelle (sayılarda 12, metinlerde 80, çok satırlı notlarda 500 karakter)
+  const maxLength = props.maxLength ?? (onlyNumbers ? 12 : props.multiline ? 500 : 80);
   return (
     <View style={styles.field}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
@@ -181,7 +199,9 @@ export function Field({
             setFocused(false);
             onBlur?.(e);
           }}
+          onChangeText={handleChange}
           {...props}
+          maxLength={maxLength}
         />
         {suffix ? <Text style={styles.suffix}>{suffix}</Text> : null}
       </View>
@@ -222,12 +242,40 @@ export function Chips<T extends string | number>({
   });
   if (scroll) {
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingRight: space.lg }}>
-        {content}
-      </ScrollView>
+      <HScroll>{content}</HScroll>
     );
   }
   return <View style={styles.chipWrap}>{content}</View>;
+}
+
+// Yatay kaydırılan liste. Bilgisayarda (web) fare tekerleği de yatay kaydırsın diye
+// dikey tekerlek hareketini yatay kaydırmaya çeviriyoruz; telefonda parmakla kaydırma aynen çalışır.
+function HScroll({ children }: { children: ReactNode }) {
+  const ref = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = (ref.current as unknown as { getScrollableNode?: () => HTMLElement } | null)?.getScrollableNode?.();
+    if (!node) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const max = node.scrollWidth - node.clientWidth;
+      const atEdge = (e.deltaY < 0 && node.scrollLeft <= 0) || (e.deltaY > 0 && node.scrollLeft >= max - 1);
+      if (max <= 0 || atEdge) return; // kenara gelince sayfa normal kaysın
+      e.preventDefault();
+      node.scrollLeft += e.deltaY;
+    };
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, []);
+  return (
+    <ScrollView
+      ref={ref}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: space.sm, paddingRight: space.lg }}>
+      {children}
+    </ScrollView>
+  );
 }
 
 export function Badge({ text, fg, bg }: { text: string; fg: string; bg: string }) {

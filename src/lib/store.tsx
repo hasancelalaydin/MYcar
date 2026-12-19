@@ -87,6 +87,20 @@ function bumpKm(vehicles: Vehicle[], vehicleId: string, km: number): Vehicle[] {
   return vehicles.map((v) => (v.id === vehicleId && km > v.km ? { ...v, km } : v));
 }
 
+/**
+ * Bir kaydın km'si değiştirilince ya da kayıt silinince: aracın km'si o kayıttan geldiyse
+ * (yanlış yazılmış km gibi) kalan kayıtlardaki en yüksek km'ye geri çekilir.
+ */
+function settleKm(d: AppData, vehicleId: string, oldKm: number | undefined): Vehicle[] {
+  if (oldKm === undefined) return d.vehicles;
+  return d.vehicles.map((v) => {
+    if (v.id !== vehicleId || v.km !== oldKm) return v;
+    const kms = [...d.fuel, ...d.maintenance].filter((r) => r.vehicleId === vehicleId).map((r) => r.km);
+    const max = kms.length ? Math.max(...kms) : v.km;
+    return max < v.km ? { ...v, km: max } : v;
+  });
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(DEFAULT_DATA);
   const [ready, setReady] = useState(false);
@@ -195,12 +209,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         update((d) => ({ ...d, docs: upsert(d.docs, { ...input, id: input.id ?? uid() }) })),
       deleteDoc: (id) => update((d) => ({ ...d, docs: d.docs.filter((x) => x.id !== id) })),
       saveMaintenance: (input) =>
-        update((d) => ({
-          ...d,
-          maintenance: upsert(d.maintenance, { ...input, id: input.id ?? uid() }),
-          vehicles: bumpKm(d.vehicles, input.vehicleId, input.km),
-        })),
-      deleteMaintenance: (id) => update((d) => ({ ...d, maintenance: d.maintenance.filter((x) => x.id !== id) })),
+        update((d) => {
+          const prev = input.id ? d.maintenance.find((x) => x.id === input.id) : undefined;
+          const next = { ...d, maintenance: upsert(d.maintenance, { ...input, id: input.id ?? uid() }) };
+          const settled = { ...next, vehicles: settleKm(next, input.vehicleId, prev?.km) };
+          return { ...settled, vehicles: bumpKm(settled.vehicles, input.vehicleId, input.km) };
+        }),
+      deleteMaintenance: (id) =>
+        update((d) => {
+          const prev = d.maintenance.find((x) => x.id === id);
+          const next = { ...d, maintenance: d.maintenance.filter((x) => x.id !== id) };
+          return prev ? { ...next, vehicles: settleKm(next, prev.vehicleId, prev.km) } : next;
+        }),
       saveFuel: (input) =>
         update((d) => {
           const prev = input.id ? d.fuel.find((x) => x.id === input.id) : undefined;
@@ -212,17 +232,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             key === 'lpg' && input.date >= (d.settings.fuelPrices.lpgDate ?? '')
               ? { ...d.settings.fuelPrices, lpg: input.pricePerLiter, lpgDate: input.date }
               : d.settings.fuelPrices;
+          const next = { ...d, fuel: upsert(d.fuel, { ...input, id: input.id ?? uid() }) };
           return {
-            ...d,
-            fuel: upsert(d.fuel, { ...input, id: input.id ?? uid() }),
-            vehicles: bumpKm(d.vehicles, input.vehicleId, input.km),
+            ...next,
+            vehicles: bumpKm(settleKm(next, input.vehicleId, prev?.km), input.vehicleId, input.km),
             settings: { ...d.settings, fuelPrices },
           };
         }),
       deleteFuel: (id) =>
         update((d) => {
-          deleteStoredImage(d.fuel.find((x) => x.id === id)?.receiptUri);
-          return { ...d, fuel: d.fuel.filter((x) => x.id !== id) };
+          const prev = d.fuel.find((x) => x.id === id);
+          deleteStoredImage(prev?.receiptUri);
+          const next = { ...d, fuel: d.fuel.filter((x) => x.id !== id) };
+          return prev ? { ...next, vehicles: settleKm(next, prev.vehicleId, prev.km) } : next;
         }),
       saveParking: (p) =>
         update((d) => {

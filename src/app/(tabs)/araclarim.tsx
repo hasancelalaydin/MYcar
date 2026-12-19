@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Badge, Card, EmptyState, Fab, Icon, IconCircle, Row, SectionTitle, TabScreen } from '@/components/ui';
 import { currentKm } from '@/lib/analytics';
 import { formatKm } from '@/lib/format';
-import { FUEL_LABEL } from '@/lib/knowledge';
+import { FUEL_LABEL, vehicleIcon } from '@/lib/knowledge';
 import { useStore } from '@/lib/store';
 import { colors, space } from '@/theme';
 
@@ -35,7 +35,7 @@ export default function VehiclesScreen() {
           return (
             <Card key={v.id} style={[st.card, active && st.active]} onPress={() => setActiveVehicle(v.id)}>
               <View style={st.top}>
-                <IconCircle name="car-sport" color={active ? colors.white : colors.primary} bg={active ? colors.primary : colors.primarySoft} size={46} />
+                <IconCircle name={vehicleIcon(v)} color={active ? colors.white : colors.primary} bg={active ? colors.primary : colors.primarySoft} size={46} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.title}>
                     {v.brand} {v.model}

@@ -8,27 +8,32 @@ import { currentKm } from '@/lib/analytics';
 import { formatDate, todayISO } from '@/lib/date';
 import { confirm } from '@/lib/dialog';
 import { formatNumber, parseNumber } from '@/lib/format';
-import { suggestNextService, templateFor, templatesFor } from '@/lib/knowledge';
+import { kindOf, suggestNextService, templateFor, templateForVehicle, templatesFor } from '@/lib/knowledge';
 import { goBack } from '@/lib/nav';
 import { useStore } from '@/lib/store';
 import type { MaintenanceCategory } from '@/lib/types';
 import { colors, space } from '@/theme';
 
 export default function MaintenanceForm() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  // category/title/note: arıza asistanından gelen ön doldurma
+  const params = useLocalSearchParams<{ id?: string; category?: MaintenanceCategory; title?: string; note?: string }>();
+  const id = params.id;
   const { data, activeVehicle, saveMaintenance, deleteMaintenance } = useStore();
   const existing = id ? data.maintenance.find((r) => r.id === id) : undefined;
   const vehicle = existing ? data.vehicles.find((v) => v.id === existing.vehicleId) : activeVehicle;
 
-  const firstCategory: MaintenanceCategory = vehicle?.fuelType === 'elektrik' ? 'periyodik' : 'yag';
+  const kind = kindOf(vehicle);
+  const allowed = vehicle ? templatesFor(vehicle.fuelType, kind).map((t) => t.category) : [];
+  const fromParam = params.category && allowed.includes(params.category) ? params.category : undefined;
+  const firstCategory: MaintenanceCategory = fromParam ?? (vehicle?.fuelType === 'elektrik' ? 'periyodik' : 'yag');
   const [category, setCategory] = useState<MaintenanceCategory>(existing?.category ?? firstCategory);
-  const [title, setTitle] = useState(existing?.title ?? templateFor(firstCategory).label);
-  const [titleEdited, setTitleEdited] = useState(Boolean(existing));
+  const [title, setTitle] = useState(existing?.title ?? params.title ?? templateFor(firstCategory).label);
+  const [titleEdited, setTitleEdited] = useState(Boolean(existing || params.title));
   const [date, setDate] = useState(existing?.date ?? todayISO());
   const [km, setKm] = useState(existing ? String(existing.km) : vehicle ? String(currentKm(vehicle, data)) : '');
   const [cost, setCost] = useState(existing ? String(existing.cost).replace('.', ',') : '');
   const [workshop, setWorkshop] = useState(existing?.workshop ?? '');
-  const [note, setNote] = useState(existing?.note ?? '');
+  const [note, setNote] = useState(existing?.note ?? params.note ?? '');
   // Sonraki bakım km'si: kullanıcı yazmadıkça önerilen değer gösterilir
   const [nextKmText, setNextKmText] = useState(existing?.nextKm ? String(existing.nextKm) : '');
   const [nextKmEdited, setNextKmEdited] = useState(Boolean(existing));
@@ -42,10 +47,10 @@ export default function MaintenanceForm() {
     );
   }
 
-  const template = templateFor(category);
+  const template = templateForVehicle(category, kind);
   const kmValue = parseNumber(km);
   const suggestion: { nextKm?: number; nextDate?: string } =
-    kmValue !== undefined ? suggestNextService(category, date, kmValue) : {};
+    kmValue !== undefined ? suggestNextService(category, date, kmValue, kind) : {};
   const nextKmShown = nextKmEdited ? nextKmText : suggestion.nextKm ? String(suggestion.nextKm) : '';
 
   const chooseCategory = (c: MaintenanceCategory) => {
@@ -57,9 +62,10 @@ export default function MaintenanceForm() {
     const e: Record<string, string> = {};
     const costValue = parseNumber(cost);
     if (!title.trim()) e.title = 'Kısa bir açıklama yaz.';
-    if (kmValue === undefined || kmValue < 0) e.km = 'İşlem yapıldığındaki km’yi gir.';
+    if (kmValue === undefined || kmValue < 0 || kmValue > 2_000_000) e.km = 'İşlem yapıldığındaki km’yi gir.';
     if (costValue === undefined || costValue < 0) e.cost = 'Tutarı gir (ücretsizse 0).';
     if (date > todayISO()) e.date = 'Gelecek tarihli kayıt eklenemez.';
+    else if (date < `${vehicle.year - 1}-01-01`) e.date = `Tarih, aracın model yılından (${vehicle.year}) önce olamaz.`;
     const nextKmValue = nextKmShown.trim() ? parseNumber(nextKmShown) : undefined;
     if (nextKmShown.trim() && (nextKmValue === undefined || (kmValue !== undefined && nextKmValue <= kmValue)))
       e.nextKm = 'Sonraki bakım km’si şu anki km’den büyük olmalı.';
@@ -107,7 +113,7 @@ export default function MaintenanceForm() {
 
       <FieldLabel>Ne yapıldı?</FieldLabel>
       <Chips
-        options={templatesFor(vehicle.fuelType).map((t) => ({ value: t.category, label: t.label, icon: t.icon }))}
+        options={templatesFor(vehicle.fuelType, kind).map((t) => ({ value: t.category, label: t.label, icon: t.icon }))}
         value={category}
         onChange={chooseCategory}
       />
@@ -126,11 +132,11 @@ export default function MaintenanceForm() {
         placeholder="ör. Motor yağı + yağ filtresi"
         error={errors.title}
       />
-      <DateField label="Tarih" value={date} onChange={setDate} maximumDate={new Date()} />
+      <DateField label="Tarih" value={date} onChange={setDate} minimumDate={new Date(vehicle.year - 1, 0, 1)} maximumDate={new Date()} />
       {errors.date ? <Text style={st.error}>{errors.date}</Text> : null}
       <View style={{ flexDirection: 'row', gap: space.md }}>
         <View style={{ flex: 1 }}>
-          <Field label="Kilometre" value={km} onChangeText={setKm} keyboardType="number-pad" suffix="km" error={errors.km} />
+          <Field label="Kilometre" value={km} onChangeText={setKm} keyboardType="number-pad" suffix="km" maxLength={7} error={errors.km} />
         </View>
         <View style={{ flex: 1 }}>
           <Field label="Tutar" value={cost} onChangeText={setCost} keyboardType="decimal-pad" suffix="₺" placeholder="0" error={errors.cost} />
@@ -148,6 +154,7 @@ export default function MaintenanceForm() {
         }}
         keyboardType="number-pad"
         suffix="km"
+        maxLength={7}
         placeholder="ör. 95000"
         error={errors.nextKm}
         hint={

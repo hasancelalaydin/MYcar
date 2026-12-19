@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -69,7 +70,9 @@ export default function SettingsScreen() {
 
   const reset = async () => {
     const ok = await confirm('Tüm verileri sil', 'Araçların, kayıtların ve hatırlatıcıların kalıcı olarak silinecek. Bu işlem geri alınamaz.', 'Hepsini sil');
-    if (ok) await resetAll();
+    if (!ok) return;
+    await resetAll();
+    router.replace('/');
   };
 
   return (

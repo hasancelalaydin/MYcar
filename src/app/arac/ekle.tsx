@@ -3,22 +3,23 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, Chips, Field, FieldLabel, FormScreen, Icon } from '@/components/ui';
-import { isElectricOnly, searchCatalog, yearOptions, type CatalogHit } from '@/lib/catalog';
+import { fuelsFor, isElectricOnly, searchCatalog, yearOptions, type CatalogHit } from '@/lib/catalog';
 import { confirm } from '@/lib/dialog';
 import { formatNumber, isValidPlate, normalizePlate, parseNumber } from '@/lib/format';
-import { FUEL_LABEL } from '@/lib/knowledge';
+import { FUEL_LABEL, KIND_LABEL, kindOf } from '@/lib/knowledge';
 import { goBack } from '@/lib/nav';
 import { useStore } from '@/lib/store';
-import type { FuelType } from '@/lib/types';
+import type { FuelType, VehicleKind } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
 
-const FUELS: FuelType[] = ['benzin', 'dizel', 'lpg', 'hibrit', 'elektrik'];
+const KINDS: VehicleKind[] = ['otomobil', 'motosiklet'];
 
 export default function VehicleForm() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { data, saveVehicle, deleteVehicle } = useStore();
   const existing = id ? data.vehicles.find((v) => v.id === id) : undefined;
 
+  const [kind, setKind] = useState<VehicleKind>(kindOf(existing));
   const [query, setQuery] = useState('');
   const [manual, setManual] = useState(false);
   const [brand, setBrand] = useState(existing?.brand ?? '');
@@ -30,7 +31,19 @@ export default function VehicleForm() {
   const [fuelType, setFuelType] = useState<FuelType>(existing?.fuelType ?? 'benzin');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const results = useMemo(() => searchCatalog(query).slice(0, query ? 30 : 8), [query]);
+  const results = useMemo(() => searchCatalog(query, kind).slice(0, query ? 30 : 8), [query, kind]);
+  const isMoto = kind === 'motosiklet';
+  const fuels = fuelsFor(kind);
+
+  const chooseKind = (k: VehicleKind) => {
+    if (k === kind) return;
+    setKind(k);
+    setBrand('');
+    setModel('');
+    setBodyType('');
+    setQuery('');
+    if (!fuelsFor(k).includes(fuelType)) setFuelType('benzin');
+  };
   const selected = brand && model ? `${brand} ${model}` : '';
 
   const pick = (h: CatalogHit) => {
@@ -46,13 +59,25 @@ export default function VehicleForm() {
     const kmValue = parseNumber(km);
     if (!brand.trim() || !model.trim()) e.model = 'Listeden bir model seç ya da elle gir.';
     if (!isValidPlate(plate)) e.plate = 'Geçerli bir plaka gir (ör. 34 ABC 123).';
+    else if (data.vehicles.some((v) => v.id !== existing?.id && v.plate === normalizePlate(plate)))
+      e.plate = 'Bu plaka zaten kayıtlı.';
     if (kmValue === undefined || kmValue < 0 || kmValue > 2_000_000) e.km = 'Aracın güncel kilometresini gir.';
-    else if (existing && kmValue < existing.km) e.km = `Kilometre azaltılamaz (kayıtlı: ${formatNumber(existing.km)} km).`;
+    else if (existing) {
+      // Km, yakıt/bakım kayıtlarındaki en yüksek km'nin altına inemez; ama yanlış yazılmış km düzeltilebilsin diye
+      // aracın kendi km'si (kayıtların üstündeyse) azaltılabilir
+      const recordMax = Math.max(
+        0,
+        ...data.fuel.filter((r) => r.vehicleId === existing.id).map((r) => r.km),
+        ...data.maintenance.filter((r) => r.vehicleId === existing.id).map((r) => r.km),
+      );
+      if (kmValue < recordMax) e.km = `Kayıtlarında ${formatNumber(recordMax)} km var; km bunun altına inemez. Yanlışsa önce o kaydı düzelt.`;
+    }
     setErrors(e);
     if (Object.keys(e).length) return;
 
     saveVehicle({
       id: existing?.id,
+      kind,
       brand: brand.trim(),
       model: model.trim(),
       bodyType,
@@ -80,10 +105,17 @@ export default function VehicleForm() {
     <FormScreen footer={<Button title={existing ? 'Değişiklikleri kaydet' : 'Aracı ekle'} icon="checkmark" onPress={save} />}>
       <Stack.Screen options={{ title: existing ? 'Aracı Düzenle' : 'Araç Ekle' }} />
 
+      <FieldLabel>Araç türü</FieldLabel>
+      <Chips
+        options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k], icon: k === 'motosiklet' ? 'mc:motorbike' : 'car-sport' }))}
+        value={kind}
+        onChange={chooseKind}
+      />
+
       <FieldLabel>Marka ve model</FieldLabel>
       {selected && !manual ? (
         <Card style={st.selected}>
-          <Icon name="car-sport" size={22} color={colors.primary} />
+          <Icon name={isMoto ? 'mc:motorbike' : 'car-sport'} size={22} color={colors.primary} />
           <View style={{ flex: 1 }}>
             <Text style={st.selTitle}>{selected}</Text>
             {bodyType ? <Text style={st.selSub}>{bodyType}</Text> : null}
@@ -100,8 +132,8 @@ export default function VehicleForm() {
         </Card>
       ) : manual ? (
         <View style={{ gap: space.md }}>
-          <Field label="Marka" value={brand} onChangeText={setBrand} placeholder="ör. Fiat" autoCapitalize="words" />
-          <Field label="Model" value={model} onChangeText={setModel} placeholder="ör. Egea" autoCapitalize="words" error={errors.model} />
+          <Field label="Marka" value={brand} onChangeText={setBrand} placeholder={isMoto ? 'ör. Honda' : 'ör. Fiat'} autoCapitalize="words" />
+          <Field label="Model" value={model} onChangeText={setModel} placeholder={isMoto ? 'ör. PCX 125' : 'ör. Egea'} autoCapitalize="words" error={errors.model} />
           <Pressable
             onPress={() => {
               setManual(false);
@@ -113,7 +145,7 @@ export default function VehicleForm() {
         </View>
       ) : (
         <View style={{ gap: space.sm }}>
-          <Field label="" value={query} onChangeText={setQuery} placeholder="Marka veya model ara (ör. Egea, Clio)" autoCorrect={false} error={errors.model} />
+          <Field label="" value={query} onChangeText={setQuery} placeholder={isMoto ? 'Marka veya model ara (ör. PCX, NMAX)' : 'Marka veya model ara (ör. Egea, Clio)'} autoCorrect={false} error={errors.model} />
           <Card style={{ padding: 0, overflow: 'hidden' }}>
             {results.length === 0 ? (
               <Text style={[st.selSub, { padding: space.lg }]}>Sonuç bulunamadı.</Text>
@@ -123,7 +155,7 @@ export default function VehicleForm() {
                   key={`${h.brand}-${h.model}`}
                   onPress={() => pick(h)}
                   style={({ pressed }) => [st.result, i < results.length - 1 && st.resultBorder, pressed && { backgroundColor: colors.primarySoft }]}>
-                  <Icon name="car-outline" size={18} color={colors.textMuted} />
+                  <Icon name={isMoto ? 'mc:motorbike' : 'car-outline'} size={18} color={colors.textMuted} />
                   <View style={{ flex: 1 }}>
                     <Text style={st.resultTitle}>
                       {h.brand} {h.model}
@@ -141,7 +173,7 @@ export default function VehicleForm() {
               setBodyType('');
             }}
             style={{ paddingVertical: 4 }}>
-            <Text style={st.change}>Aracım listede yok, elle gireceğim</Text>
+            <Text style={st.change}>{isMoto ? 'Motosikletim listede yok, elle gireceğim' : 'Aracım listede yok, elle gireceğim'}</Text>
           </Pressable>
         </View>
       )}
@@ -150,7 +182,7 @@ export default function VehicleForm() {
       <Chips options={yearOptions().map((y) => ({ value: y, label: String(y) }))} value={year} onChange={setYear} scroll />
 
       <FieldLabel>Yakıt tipi</FieldLabel>
-      <Chips options={FUELS.map((f) => ({ value: f, label: FUEL_LABEL[f] }))} value={fuelType} onChange={setFuelType} />
+      <Chips options={fuels.map((f) => ({ value: f, label: FUEL_LABEL[f] }))} value={fuelType} onChange={setFuelType} />
 
       <Field
         label="Plaka"
@@ -169,6 +201,7 @@ export default function VehicleForm() {
         placeholder="ör. 85000"
         keyboardType="number-pad"
         suffix="km"
+        maxLength={7}
         hint="Göstergedeki toplam km. Yakıt/bakım kayıtlarında otomatik güncellenir."
         error={errors.km}
       />

@@ -100,7 +100,7 @@ export default function RemindersScreen() {
                   {doc.cost ? ` · ${formatMoney(doc.cost)}` : ''}
                 </Text>
               </View>
-              <Badge text={n < 0 ? 'Süresi doldu' : relativeDays(doc.expiryDate)} fg={u.fg} bg={u.bg} />
+              <Badge text={n < 0 ? (type === 'mtv' ? 'Günü geçti' : 'Süresi doldu') : relativeDays(doc.expiryDate)} fg={u.fg} bg={u.bg} />
             </Card>
           );
         });

@@ -27,7 +27,9 @@ export default function FuelForm() {
   const defaultPrice = key ? data.settings.fuelPrices[key] : undefined;
 
   const [date, setDate] = useState(existing?.date ?? todayISO());
-  const [km, setKm] = useState(existing ? String(existing.km) : vehicle ? String(currentKm(vehicle, data)) : '');
+  // Yeni kayıtta km boş gelir (son km ipucu olarak gösterilir); dolu gelince kullanıcı güncellemeyi unutuyordu
+  const [km, setKm] = useState(existing ? String(existing.km) : '');
+  const lastKm = vehicle ? currentKm(vehicle, data) : 0;
   const [liters, setLiters] = useState(existing ? fmt(existing.liters) : '');
   const [price, setPrice] = useState(existing ? fmt(existing.pricePerLiter) : defaultPrice ? fmt(defaultPrice) : '');
   const [total, setTotal] = useState(existing ? fmt(existing.total) : '');
@@ -78,12 +80,13 @@ export default function FuelForm() {
     const lV = parseNumber(liters);
     const pV = parseNumber(price);
     const tV = parseNumber(total);
-    if (kmV === undefined || kmV < 0) e.km = 'Göstergedeki km’yi gir.';
+    if (kmV === undefined || kmV < 0 || kmV > 2_000_000) e.km = 'Göstergedeki km’yi gir.';
     if (!lV || lV <= 0 || lV > 200) e.liters = `Geçerli bir miktar gir (${unit}).`;
     if (!pV || pV <= 0 || pV > 500) e.price = 'Birim fiyatı gir.';
     if (tV === undefined || tV <= 0) e.total = 'Toplam tutarı gir.';
     if (lV && pV && tV && Math.abs(lV * pV - tV) > Math.max(2, tV * 0.02)) e.total = `Miktar × birim fiyat = ${fmt(lV * pV)} ₺ ediyor; tutarı kontrol et.`;
     if (date > todayISO()) e.date = 'Gelecek tarihli kayıt eklenemez.';
+    else if (date < `${vehicle.year - 1}-01-01`) e.date = `Tarih, aracın model yılından (${vehicle.year}) önce olamaz.`;
     if (kmV !== undefined && !e.km) {
       // Km zamanla geriye gidemez: yakıt ve bakım kayıtlarıyla tutarlı olmalı
       const others = [
@@ -92,7 +95,10 @@ export default function FuelForm() {
       ];
       const earlierHigher = others.find((r) => r.date < date && r.km > kmV);
       const laterLower = others.find((r) => r.date > date && r.km < kmV);
-      if (earlierHigher) e.km = `${formatDate(earlierHigher.date)} tarihli kayıtta ${formatNumber(earlierHigher.km)} km var; km geriye gidemez.`;
+      // Aynı km'de iki yakıt alımı tüketim hesabını bozar (aradaki mesafe 0 olur); genelde km güncellenmeden kaydedilmiştir
+      const sameKm = data.fuel.find((r) => r.vehicleId === vehicle.id && r.id !== existing?.id && r.km === Math.round(kmV));
+      if (sameKm) e.km = `${formatDate(sameKm.date)} tarihli yakıt alımında da ${formatNumber(sameKm.km)} km yazıyor. Göstergedeki güncel km’yi gir.`;
+      else if (earlierHigher) e.km = `${formatDate(earlierHigher.date)} tarihli kayıtta ${formatNumber(earlierHigher.km)} km var; km geriye gidemez.`;
       else if (laterLower) e.km = `${formatDate(laterLower.date)} tarihli kayıtta ${formatNumber(laterLower.km)} km var; tarihi veya km’yi kontrol et.`;
     }
     setErrors(e);
@@ -125,9 +131,19 @@ export default function FuelForm() {
     <FormScreen footer={<Button title="Kaydet" icon="checkmark" onPress={save} />}>
       <Stack.Screen options={{ title: existing ? 'Kaydı Düzenle' : electric ? 'Şarj Ekle' : 'Yakıt Alımı Ekle' }} />
 
-      <DateField label="Tarih" value={date} onChange={setDate} maximumDate={new Date()} />
+      <DateField label="Tarih" value={date} onChange={setDate} minimumDate={new Date(vehicle.year - 1, 0, 1)} maximumDate={new Date()} />
       {errors.date ? <Text style={st.error}>{errors.date}</Text> : null}
-      <Field label="Kilometre" value={km} onChangeText={setKm} keyboardType="number-pad" suffix="km" error={errors.km} hint="Yakıt aldığın andaki gösterge km’si." />
+      <Field
+        label="Kilometre"
+        value={km}
+        onChangeText={setKm}
+        keyboardType="number-pad"
+        suffix="km"
+        maxLength={7}
+        placeholder={lastKm ? String(lastKm) : 'ör. 85000'}
+        error={errors.km}
+        hint={!existing && lastKm ? `Yakıt aldığın andaki gösterge km’si. Son kayıtlı: ${formatNumber(lastKm)} km.` : 'Yakıt aldığın andaki gösterge km’si.'}
+      />
 
       <View style={{ flexDirection: 'row', gap: space.md }}>
         <View style={{ flex: 1 }}>

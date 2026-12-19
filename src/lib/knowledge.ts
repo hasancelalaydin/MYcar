@@ -2,7 +2,7 @@
 // Değerler genel kabul gören ortalamalardır; aracın kullanım kılavuzu her zaman önceliklidir.
 
 import { addMonths, addYears, parseISODate, toISODate } from './date';
-import type { DocType, FuelType, MaintenanceCategory } from './types';
+import type { DocType, FuelType, MaintenanceCategory, Vehicle, VehicleKind } from './types';
 
 export type DocInfo = {
   label: string;
@@ -43,8 +43,8 @@ export const DOC_INFO: Record<DocType, DocInfo> = {
     color: '#EA580C',
     mandatory: true,
     description:
-      'TÜVTÜRK muayenesi. Otomobillerde ilk muayene trafiğe çıkıştan 3 yıl sonra, sonrasında 2 yılda bir yapılır. Geciken muayenede gecikme ücreti ödenir.',
-    validity: '2 yıl (otomobil)',
+      'TÜVTÜRK muayenesi. Otomobil ve motosikletlerde ilk muayene trafiğe çıkıştan 3 yıl sonra, sonrasında 2 yılda bir yapılır. Geciken muayenede gecikme ücreti ödenir.',
+    validity: '2 yıl',
   },
   mtv: {
     label: 'Motorlu Taşıtlar Vergisi',
@@ -147,6 +147,13 @@ export const MAINTENANCE_TEMPLATES: MaintenanceTemplate[] = [
     tip: 'Triger kayışı koparsa motor ağır hasar görebilir; değişim aralığını kılavuzdan teyit et.',
   },
   {
+    category: 'zincir',
+    label: 'Zincir / varyatör',
+    icon: 'mc:link-variant',
+    intervalKm: 20000,
+    tip: "Motosiklette zincir her 500–1.000 km'de yağlanmalı; zincir-dişli seti veya scooter varyatör kayışı ortalama 20.000 km'de değişir.",
+  },
+  {
     category: 'periyodik',
     label: 'Periyodik bakım',
     icon: 'construct',
@@ -169,18 +176,59 @@ export const MAINTENANCE_TEMPLATES: MaintenanceTemplate[] = [
 ];
 
 export function templateFor(category: MaintenanceCategory): MaintenanceTemplate {
-  return MAINTENANCE_TEMPLATES.find((t) => t.category === category) ?? MAINTENANCE_TEMPLATES[8];
+  return MAINTENANCE_TEMPLATES.find((t) => t.category === category) ?? MAINTENANCE_TEMPLATES[MAINTENANCE_TEMPLATES.length - 1];
 }
 
-/** Elektrikli araçta motor yağı ve triger kayışı yoktur. */
-export function templatesFor(fuel: FuelType): MaintenanceTemplate[] {
-  if (fuel !== 'elektrik') return MAINTENANCE_TEMPLATES;
-  return MAINTENANCE_TEMPLATES.filter((t) => t.category !== 'yag' && t.category !== 'triger');
+/** Motosiklette aralıklar daha kısadır (Ara rapor Tablo 2). Yalnızca farklı olan değerler yazılır. */
+const MOTO_INTERVALS: Partial<Record<MaintenanceCategory, { intervalKm?: number; intervalMonths?: number; tip?: string }>> = {
+  yag: {
+    intervalKm: 2000,
+    intervalMonths: 6,
+    tip: 'Motosiklette ilk yağ değişimi 1.000 km’de (rodaj), sonrası 2.000 km veya 6 ayda bir yapılmalı; scooterlarda şanzıman (dişli) yağını da kontrol ettir.',
+  },
+  filtre: { intervalKm: 12000, intervalMonths: 12, tip: 'Hava filtresi ortalama 12.000 km’de değişir; tozlu yollarda daha sık temizlenmelidir.' },
+  fren: { intervalKm: 15000, tip: 'Motosiklet balataları ortalama 10.000–20.000 km dayanır; fren hidroliği 2 yılda bir yenilenmelidir.' },
+  lastik: { tip: 'Lastik basıncını iki haftada bir kontrol et; motosiklette düşük basınç yol tutuşunu ciddi şekilde azaltır.' },
+  periyodik: { intervalKm: 6000, intervalMonths: 12, tip: 'Motosiklette genel bakım genelde 6.000 km veya yılda bir yapılır.' },
+};
+
+export const KIND_LABEL: Record<VehicleKind, string> = { otomobil: 'Otomobil', motosiklet: 'Motosiklet' };
+
+export function kindOf(v: Pick<Vehicle, 'kind'> | undefined): VehicleKind {
+  return v?.kind === 'motosiklet' ? 'motosiklet' : 'otomobil';
+}
+
+/** Araç listelerinde gösterilecek simge. */
+export function vehicleIcon(v: Pick<Vehicle, 'kind'> | undefined): string {
+  return kindOf(v) === 'motosiklet' ? 'mc:motorbike' : 'car-sport';
+}
+
+/** Araç türü ve yakıta göre şablon. Motosiklette kısa aralıklar uygulanır. */
+export function templateForVehicle(category: MaintenanceCategory, kind: VehicleKind = 'otomobil'): MaintenanceTemplate {
+  const t = templateFor(category);
+  if (kind !== 'motosiklet') return t;
+  const moto = MOTO_INTERVALS[category];
+  if (!moto) return t;
+  const { tip, ...interval } = moto;
+  return { ...t, ...(moto.intervalKm || moto.intervalMonths ? { intervalKm: interval.intervalKm, intervalMonths: interval.intervalMonths } : {}), tip: tip ?? t.tip };
+}
+
+/**
+ * Araca uygun bakım türleri: elektrikli araçta motor yağı ve triger yoktur, motosiklette triger yerine
+ * zincir/varyatör bakımı vardır, otomobilde zincir bakımı yoktur.
+ */
+export function templatesFor(fuel: FuelType, kind: VehicleKind = 'otomobil'): MaintenanceTemplate[] {
+  return MAINTENANCE_TEMPLATES.filter((t) => {
+    if (fuel === 'elektrik' && (t.category === 'yag' || t.category === 'triger')) return false;
+    if (kind === 'motosiklet' && t.category === 'triger') return false;
+    if (kind !== 'motosiklet' && t.category === 'zincir') return false;
+    return true;
+  }).map((t) => templateForVehicle(t.category, kind));
 }
 
 /** Şablona göre sonraki bakım hedefini önerir. */
-export function suggestNextService(category: MaintenanceCategory, dateISO: string, km: number) {
-  const t = templateFor(category);
+export function suggestNextService(category: MaintenanceCategory, dateISO: string, km: number, kind: VehicleKind = 'otomobil') {
+  const t = templateForVehicle(category, kind);
   return {
     nextKm: t.intervalKm ? km + t.intervalKm : undefined,
     nextDate: t.intervalMonths ? addMonths(dateISO, t.intervalMonths) : undefined,

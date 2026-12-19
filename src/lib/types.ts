@@ -1,7 +1,12 @@
 export type FuelType = 'benzin' | 'dizel' | 'lpg' | 'hibrit' | 'elektrik';
 
+/** Araç türü. Eski kayıtlarda alan yoksa otomobil kabul edilir. */
+export type VehicleKind = 'otomobil' | 'motosiklet';
+
 export type Vehicle = {
   id: string;
+  /** Yoksa 'otomobil' */
+  kind?: VehicleKind;
   brand: string;
   model: string;
   bodyType: string;
@@ -33,6 +38,7 @@ export type MaintenanceCategory =
   | 'lastik'
   | 'aku'
   | 'triger'
+  | 'zincir'
   | 'periyodik'
   | 'onarim'
   | 'diger';

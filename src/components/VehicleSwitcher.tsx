@@ -1,3 +1,4 @@
+import { vehicleIcon } from '@/lib/knowledge';
 import { useStore } from '@/lib/store';
 
 import { Chips } from './ui';
@@ -11,7 +12,7 @@ export function VehicleSwitcher() {
       scroll
       value={activeVehicle?.id}
       onChange={setActiveVehicle}
-      options={data.vehicles.map((v) => ({ value: v.id, label: `${v.brand} ${v.model}`, icon: 'car-sport' }))}
+      options={data.vehicles.map((v) => ({ value: v.id, label: `${v.brand} ${v.model}`, icon: vehicleIcon(v) }))}
     />
   );
 }

@@ -3,9 +3,10 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BarChart } from '@/components/BarChart';
-import { Card, EmptyState, FormScreen, IconCircle, SectionTitle, Stat } from '@/components/ui';
+import { Card, EmptyState, FormScreen, Icon, IconCircle, SectionTitle, Stat } from '@/components/ui';
 import { VehicleSwitcher } from '@/components/VehicleSwitcher';
-import { analyze, type Insight } from '@/lib/analytics';
+import { predictedText } from '@/lib/ai/usage';
+import { analyze, maintenanceDue, type Insight } from '@/lib/analytics';
 import { MONTHS_SHORT } from '@/lib/date';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { FUEL_UNIT } from '@/lib/knowledge';
@@ -22,6 +23,10 @@ const TONE: Record<Insight['level'], { fg: string; bg: string }> = {
 export default function AnalysisScreen() {
   const { data, activeVehicle: vehicle } = useStore();
   const summary = useMemo(() => (vehicle ? analyze(data, vehicle) : undefined), [data, vehicle]);
+  const predicted = useMemo(
+    () => (vehicle && summary ? maintenanceDue(data, vehicle, summary.usage).filter((d) => d.predictedDate) : []),
+    [data, vehicle, summary],
+  );
 
   if (!vehicle || !summary) {
     return (
@@ -32,9 +37,19 @@ export default function AnalysisScreen() {
   }
 
   const unit = FUEL_UNIT[vehicle.fuelType];
+  const usage = summary.usage;
   return (
     <FormScreen>
       <VehicleSwitcher />
+
+      <Card style={st.aiCard} onPress={() => router.push('/asistan')}>
+        <IconCircle name="sparkles" color={colors.white} bg="#7C3AED" size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={st.title}>Arıza asistanına sor</Text>
+          <Text style={st.muted}>Belirtiyi yaz, yapay zekâ olası nedeni tahmin etsin.</Text>
+        </View>
+        <Icon name="chevron-forward" size={18} color={colors.textFaint} />
+      </Card>
 
       <Card style={{ gap: space.lg }}>
         <View style={{ flexDirection: 'row', gap: space.md }}>
@@ -43,8 +58,74 @@ export default function AnalysisScreen() {
         </View>
         <View style={{ flexDirection: 'row', gap: space.md }}>
           <Stat label="Ort. tüketim" value={summary.avgPer100 ? `${formatNumber(summary.avgPer100, 1)} ${unit}` : '—'} sub="100 km’de" />
-          <Stat label="Gelecek ay yakıt" value={summary.forecastNextMonth ? formatMoney(summary.forecastNextMonth) : '—'} sub="tahmini" />
+          <Stat label="Yıllık masraf" value={formatMoney(summary.totalFuel12m + summary.totalMaintenance12m)} sub="son 12 ay" />
         </View>
+      </Card>
+
+      <SectionTitle>Yapay zekâ tahminleri</SectionTitle>
+      <Card style={{ gap: space.md }}>
+        <View style={st.aiRow}>
+          <IconCircle name="speedometer" color="#7C3AED" bg="#F3E8FF" size={36} />
+          <View style={{ flex: 1 }}>
+            <Text style={st.title}>Kullanım alışkanlığın</Text>
+            {usage ? (
+              <>
+                <Text style={st.body}>
+                  Günde ≈ {formatNumber(usage.kmPerDay, 0)} km · ayda ≈ {formatNumber(usage.kmPerDay * 30, 0)} km
+                </Text>
+                <Text style={st.small}>
+                  {usage.points} kayıttan öğrenildi · model uyumu %{Math.round(usage.r2 * 100)}
+                  {usage.reliable ? '' : ' · daha fazla kayıtla kesinleşir'}
+                </Text>
+              </>
+            ) : (
+              <Text style={st.muted}>Öğrenmek için en az bir hafta arayla iki kayıt (yakıt veya bakım) gerekli.</Text>
+            )}
+          </View>
+        </View>
+        <View style={st.aiRow}>
+          <IconCircle name="wallet" color="#7C3AED" bg="#F3E8FF" size={36} />
+          <View style={{ flex: 1 }}>
+            <Text style={st.title}>Gelecek ay yakıt</Text>
+            {summary.forecastNextMonth ? (
+              <>
+                <Text style={st.body}>≈ {formatMoney(summary.forecastNextMonth)}</Text>
+                <Text style={st.small}>
+                  {summary.forecastMethod === 'model'
+                    ? 'Kullanım modeli × ortalama tüketim × güncel fiyat'
+                    : 'Tamamlanan son ayların ağırlıklı ortalaması'}
+                </Text>
+              </>
+            ) : (
+              <Text style={st.muted}>Tahmin için birkaç yakıt kaydı daha gerekli.</Text>
+            )}
+          </View>
+        </View>
+        {predicted.length ? (
+          <View style={st.aiRow}>
+            <IconCircle name="construct" color="#7C3AED" bg="#F3E8FF" size={36} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={st.title}>Tahmini bakım tarihleri</Text>
+              {predicted.map((d) => (
+                <Text key={d.category} style={st.body}>
+                  {d.title}: <Text style={st.strong}>{predictedText(d.predictedDate!)}</Text>
+                  {d.kmLeft !== undefined ? <Text style={st.small}> · {formatNumber(d.kmLeft)} km kaldı</Text> : null}
+                </Text>
+              ))}
+            </View>
+          </View>
+        ) : null}
+        {summary.outliers.length ? (
+          <View style={st.aiRow}>
+            <IconCircle name="pulse" color="#7C3AED" bg="#F3E8FF" size={36} />
+            <View style={{ flex: 1 }}>
+              <Text style={st.title}>Anomali tespiti</Text>
+              <Text style={st.muted}>
+                {summary.outliers.length} yakıt kaydında olağan dışı tüketim bulundu; bu kayıtlar ortalamaya katılmadı.
+              </Text>
+            </View>
+          </View>
+        ) : null}
       </Card>
 
       <SectionTitle>Son 6 ay harcama</SectionTitle>
@@ -93,6 +174,10 @@ export default function AnalysisScreen() {
 
 const st = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '700', color: colors.text },
+  body: { fontSize: 14, color: colors.text, lineHeight: 20, marginTop: 2 },
+  small: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  aiRow: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },
+  aiCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: '#F5F3FF', borderWidth: 1, borderColor: '#DDD6FE' },
   muted: { fontSize: 13, color: colors.textMuted, lineHeight: 19, marginTop: 2 },
   strong: { fontWeight: '700', color: colors.text },
   totals: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.md, flexWrap: 'wrap', gap: space.sm },

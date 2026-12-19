@@ -42,5 +42,10 @@ example
 /ios
 /android
 
-# Claude local settings
-.claude/settings.local.json
+
+# Teslim kopyası
+teslim/
+
+# Geliştirme ortamı dosyaları
+.claude/
+AGENTS.md

@@ -23,7 +23,7 @@ export function BarChart({
     <View>
       <View style={[s.bars, { height: height + 18 }]}>
         {data.map((d, i) => (
-          <View key={d.label} style={s.col}>
+          <View key={i} style={s.col}>
             <Text style={s.value} numberOfLines={1}>
               {totals[i] > 0 ? format(totals[i]) : ''}
             </Text>
@@ -44,8 +44,8 @@ export function BarChart({
         ))}
       </View>
       <View style={s.labels}>
-        {data.map((d) => (
-          <Text key={d.label} style={s.label}>
+        {data.map((d, i) => (
+          <Text key={i} style={s.label} numberOfLines={1}>
             {d.label}
           </Text>
         ))}
@@ -77,7 +77,8 @@ function shortMoney(n: number): string {
 const s = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   col: { flex: 1, alignItems: 'stretch', justifyContent: 'flex-end' },
-  stack: { justifyContent: 'flex-end', flexDirection: 'column-reverse', backgroundColor: colors.bg, borderRadius: 6, overflow: 'hidden' },
+  // column-reverse: ilk seri en altta; bu yönde 'flex-start' alt kenar demektir (çubuklar alttan yükselir)
+  stack: { justifyContent: 'flex-start', flexDirection: 'column-reverse', backgroundColor: colors.bg, borderRadius: 6, overflow: 'hidden' },
   value: { fontSize: 10, color: colors.textMuted, textAlign: 'center', marginBottom: 4 },
   labels: { flexDirection: 'row', gap: space.sm, marginTop: 6 },
   label: { flex: 1, fontSize: 11, color: colors.textMuted, textAlign: 'center', fontWeight: '600' },
