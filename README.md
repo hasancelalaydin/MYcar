@@ -6,10 +6,7 @@ Araç sahibi olmanın en can sıkıcı kısmı, takip edilmesi gereken şeylerin
 
 > İstanbul Nişantaşı Üniversitesi · Bilgisayar Mühendisliği · Bitirme Projesi (2026) · Hasan Celal Aydın
 
-<p align="center">
-  <img src="docs/ekranlar.png" width="49%" alt="Ana sayfa, hatırlatıcılar, bakım">
-  <img src="docs/asistan.png" width="49%" alt="Yapay zekâ arıza asistanı">
-</p>
+<p align="center"><img src="docs/showcase-1.png" width="100%" alt="Ana sayfa, hatırlatıcılar, bakım defteri, yakıt takibi"></p>
 
 ## Neler yapar?
 
@@ -20,10 +17,7 @@ Araç sahibi olmanın en can sıkıcı kısmı, takip edilmesi gereken şeylerin
 - 📊 **Akıllı analiz** – Gelecek ay yakıt gideri tahmini, olağan dışı tüketim tespiti, km başı maliyet ve tasarruf önerileri.
 - 🏍️ **Geniş katalog** – 38 marka / 292 otomobil ve 22 marka / 299 motosiklet modeli; park yeri kaydı ve birden fazla araç desteği.
 
-<p align="center">
-  <img src="docs/analiz.png" width="49%" alt="Yakıt ve analiz">
-  <img src="docs/motosiklet.png" width="49%" alt="Motosiklet desteği">
-</p>
+<p align="center"><img src="docs/showcase-2.png" width="100%" alt="Arıza asistanı, akıllı analiz, motosiklet ekleme, araçlarım"></p>
 
 ## Teknik öne çıkanlar
 
