@@ -1,34 +1,39 @@
-# MYcar – Dijital Araç Asistanı
+# MYcar – Yapay Zekâ Destekli Dijital Araç Asistanı
 
-Yapay zekâ destekli mobil araç asistanı: sigorta, kasko, muayene ve MTV tarihlerini hatırlatır; bakım ve yakıt kayıtlarını tek yerde toplayıp analiz eder, arızaların olası nedenini tahmin eder.
-İstanbul Nişantaşı Üniversitesi · Bitirme Projesi · Hasan Celal Aydın
+Araç sahibi olmanın en can sıkıcı kısmı, takip edilmesi gereken şeylerin dağınık olması: sigorta poliçesi bir yerde, muayene tarihi akılda, bakım kayıtları servisin defterinde, yakıt fişleri cüzdanda. Tarih kaçınca ceza, bakım gecikince de beklenmedik masraf geliyor.
 
-## Özellikler
+**MYcar** bunları tek bir uygulamada toplar. Otomobil ya da motosikletini eklersin; uygulama süreli işlemleri senin yerine takip edip zamanında hatırlatır, bakım ve yakıt kayıtlarından kullanım alışkanlığını öğrenir ve araçta bir sorun olduğunda belirtiyi kendi cümlenle yazmanı yeterli görür. Tüm yapay zekâ modelleri telefonun içinde çalışır; internet, hesap ya da sunucu gerekmez, veriler cihazdan çıkmaz.
 
-| Özellik | Nerede | Ne yapar |
-|---|---|---|
-| Araç ekleme | Araçlarım → Araç ekle | Otomobil (38 marka, 292 model) veya motosiklet (22 marka, 299 model) seçimi (arama: "egea", "pcx"…; kasa tipi modelden gelir), listede yoksa elle giriş, plaka doğrulama, birden fazla araç. Motosiklette yakıt seçenekleri benzin/elektrik ile sınırlıdır |
-| Hatırlatıcılar | Hatırlatıcı sekmesi | Trafik sigortası, kasko, muayene ve MTV. Sigortada başlangıçtan bitişi hesaplar (1 yıl) ve poliçe tutarını tutar; muayenede son tarih girilir; MTV’de Ocak ve Temmuz taksitleri ayrı hatırlatılır. Bitişten seçilen günlerde (varsayılan 30/7/3/1) ve son gün saat 12:00’de bildirim |
-| Bakım defteri | Bakım sekmesi | Tarih, km, maliyet, servis kaydı. Yağ, filtre, fren, lastik, akü, triger (motosiklette zincir/varyatör) için araç türüne göre sonraki bakım km’sini önerir (değiştirilebilir; motosiklette aralıklar daha kısadır); kullanım modeliyle bu km’ye ulaşılacak tarihi tahmin edip bir hafta önce bildirim gönderir |
-| Yakıt takibi | Yakıt sekmesi | Litre/fiyat/tutar otomatik hesap, fiş fotoğrafı, iki alım arasındaki km’den ortalama tüketim (L/100 km), aylık harcama grafiği |
-| Yapay zekâ arıza asistanı | Ana sayfa → Yapay zekâ arıza asistanı | Belirtiyi serbest metinle yaz (“frenlerken gıcırtı geliyor”); Türkçe metin sınıflandırma modeli 14 arıza türünden en olası 3’ünü olasılığıyla, aciliyetini ve önerisini verir. Aracın verilerine (geciken bakım, mevsim, yaş, yakıt tipi) göre sonucu ağırlıklandırır, tek dokunuşla servis kaydı açar |
-| Akıllı analiz | Ana sayfa → Akıllı analiz | Kullanım alışkanlığı modeli (günlük km), gelecek ay yakıt tahmini, olağan dışı tüketim (anomali) tespiti, km başı maliyet, kişisel tasarruf önerisi, arıza masrafı oranı, geciken bakımlar |
-| Araç konumu | Ana sayfa → Park yerim | Park ettiğin yeri kaydet, adres + not + kat fotoğrafı, mesafe, haritada göster / yürüyerek yol tarifi |
-| Ana sayfa | Ana Sayfa | Opet’ten canlı benzin/motorin fiyatı (şehre göre, Ayarlar’dan seçilir), bu ayki harcama, yaklaşan hatırlatmalar ve mevsime göre gündem (kış lastiği, MTV ayı, klima bakımı…) |
+> İstanbul Nişantaşı Üniversitesi · Bilgisayar Mühendisliği · Bitirme Projesi (2026) · Hasan Celal Aydın
 
-Tüm veriler telefonda saklanır, hesap açmak gerekmez.
+<p align="center">
+  <img src="docs/ekranlar.png" width="49%" alt="Ana sayfa, hatırlatıcılar, bakım">
+  <img src="docs/asistan.png" width="49%" alt="Yapay zekâ arıza asistanı">
+</p>
 
-## Ekran görüntüleri
+## Neler yapar?
 
-| Ana sayfa · Hatırlatıcılar · Bakım | Yakıt · Akıllı analiz |
+- 🔔 **Hatırlatıcılar** – Trafik sigortası, kasko, muayene ve MTV; son tarihten önce kademeli bildirim.
+- 🛠️ **Bakım defteri** – Araç türüne göre (otomobil, motosiklet, elektrikli) sonraki bakım km'si önerisi ve tahmini tarih.
+- ⛽ **Yakıt takibi** – Opet'ten il bazlı canlı fiyat, otomatik L/100 km hesabı, aylık harcama grafiği.
+- 🤖 **Arıza asistanı** – "Frenlerken gıcırtı geliyor" gibi serbest metinden 14 arıza türü arasında en olası 3 neden, aciliyet ve öneri.
+- 📊 **Akıllı analiz** – Gelecek ay yakıt gideri tahmini, olağan dışı tüketim tespiti, km başı maliyet ve tasarruf önerileri.
+- 🏍️ **Geniş katalog** – 38 marka / 292 otomobil ve 22 marka / 299 motosiklet modeli; park yeri kaydı ve birden fazla araç desteği.
+
+<p align="center">
+  <img src="docs/analiz.png" width="49%" alt="Yakıt ve analiz">
+  <img src="docs/motosiklet.png" width="49%" alt="Motosiklet desteği">
+</p>
+
+## Teknik öne çıkanlar
+
+| | |
 |---|---|
-| ![Ana ekranlar](docs/ekranlar.png) | ![Analiz](docs/analiz.png) |
-
-| Yapay zekâ arıza asistanı | Motosiklet desteği |
-|---|---|
-| ![Arıza asistanı](docs/asistan.png) | ![Motosiklet](docs/motosiklet.png) |
-
-**Öne çıkanlar:** Expo / React Native + TypeScript, iOS-Android-web tek kod tabanı · cihazda çalışan Naive Bayes arıza asistanı (kör testte %96 doğruluk) · regresyonla bakım ve yakıt tahmini · sağlam z-skoru ile anomali tespiti · 172 Jest birim testi
+| **Platform** | Expo SDK 58 / React Native, TypeScript · iOS, Android ve web tek kod tabanı |
+| **Arıza asistanı** | Cihazda eğitilen Naive Bayes metin sınıflandırıcı · kör testte **%96** doğruluk |
+| **Tahmin** | Doğrusal regresyonla günlük km, bakım tarihi ve yakıt gideri |
+| **Anomali** | Sağlam z-skoru (medyan + MAD) ile hatalı / olağan dışı kayıt tespiti |
+| **Test** | Jest ile 172 birim testi |
 
 ## Telefonda denemek (en kolay yol)
 
@@ -66,7 +71,7 @@ Tüm modeller telefonda çalışır; internet, sunucu veya API anahtarı gerekme
 | Kullanım modeli | En küçük kareler **doğrusal regresyon** (tarih → km) | Günlük km, bakım km’sine ulaşma tarihi, gelecek ay yakıt harcaması |
 | Anomali tespiti | **Sağlam z-skoru** (medyan + MAD, eşik 3,5) | Olağan dışı tüketim / hatalı kayıt tespiti; aykırı değerler ortalamaya katılmaz |
 
-Birim testleri: `npm test` (Jest, 8 dosyada 171 test: hesaplamalar, kurallar, katalog, yapay zekâ).
+Birim testleri: `npm test` (Jest, 8 dosyada 172 test: hesaplamalar, kurallar, katalog, yapay zekâ).
 
 Doğruluk testi: `npm run ai:test`
 - **Raporda kullanılacak sonuç: kör test 2** (50 cümle). Son model bittikten sonra yazıldı ve ilk çalıştırmada ölçüldü: ilk tahmin **%96**, ilk 3 içinde %100. Bulunan 2 hata (DPF uyarısı, motordan cırıltı) ölçümden sonra düzeltildi.
@@ -105,7 +110,7 @@ src/components/     Ortak arayüz bileşenleri
 ```bash
 npx tsc --noEmit     # tip kontrolü
 npx expo lint        # kod denetimi
-npm test             # Jest birim testleri (171 test)
+npm test             # Jest birim testleri (172 test)
 npm run ai:test      # yapay zekâ modellerinin doğruluk testi
 ```
 
