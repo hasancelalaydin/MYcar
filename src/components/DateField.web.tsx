@@ -26,7 +26,7 @@ export function DateField({ label, value, onChange, hint, minimumDate, maximumDa
           min={minimumDate ? toISODate(minimumDate) : undefined}
           max={maximumDate ? toISODate(maximumDate) : undefined}
           onChange={(e) => e.target.value && onChange(e.target.value)}
-          style={{ flex: 1, border: 'none', outline: 'none', fontSize: 16, color: colors.text, background: 'transparent', minHeight: 46, fontFamily: 'inherit' }}
+          style={{ flex: 1, border: 'none', outline: 'none', fontSize: 16, color: colors.text, background: 'transparent', minHeight: 46, fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }}
         />
       </View>
       {hint ? <Text style={ui.hint}>{hint}</Text> : null}

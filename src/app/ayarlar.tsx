@@ -1,19 +1,18 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, Field, FieldLabel, FormScreen, Icon, SectionTitle } from '@/components/ui';
+import { fold } from '@/lib/catalog';
+import { todayISO } from '@/lib/date';
 import { confirm, notify } from '@/lib/dialog';
-import { formatNumber, parseNumber } from '@/lib/format';
+import { formatNumber, parseDecimal } from '@/lib/format';
 import { PROVINCES, provinceName } from '@/lib/opet';
 import { resetNotificationSignature, sendTestNotification } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
 const DAY_OPTIONS = [60, 30, 15, 7, 3, 1];
-
-const fold = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
 
 function updatedText(iso?: string) {
   if (!iso) return '';
@@ -35,7 +34,7 @@ export default function SettingsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const cities = useMemo(() => {
-    const q = fold(cityQuery.trim());
+    const q = fold(cityQuery);
     return q ? PROVINCES.filter(([, n]) => fold(n).includes(q)) : PROVINCES;
   }, [cityQuery]);
 
@@ -47,15 +46,16 @@ export default function SettingsScreen() {
   };
 
   const chooseCity = (code: number) => {
-    updateSettings({ fuelProvince: code });
+    // Yeni şehrin fiyatı gelene kadar eldeki fiyat "son bilinen" olarak gösterilir
+    if (code !== settings.fuelProvince) updateSettings({ fuelProvince: code, fuelPrices: { ...prices, source: undefined } });
     setPickCity(false);
     setCityQuery('');
   };
 
   const saveLpg = () => {
-    const v = parseNumber(lpg);
+    const v = parseDecimal(lpg);
     if (v === undefined || v <= 0 || v > 500) return notify('Geçersiz fiyat', 'LPG fiyatını ₺/litre olarak gir (ör. 30,50).');
-    updateFuelPrices({ lpg: v });
+    updateFuelPrices({ lpg: v, lpgDate: todayISO(), lpgManual: true });
     notify('Kaydedildi', 'LPG fiyatı güncellendi.');
   };
 
@@ -72,7 +72,9 @@ export default function SettingsScreen() {
     const ok = await confirm('Tüm verileri sil', 'Araçların, kayıtların ve hatırlatıcıların kalıcı olarak silinecek. Bu işlem geri alınamaz.', 'Hepsini sil');
     if (!ok) return;
     await resetAll();
-    router.replace('/');
+    setName('');
+    setLpg('');
+    notify('Silindi', 'Tüm veriler silindi.');
   };
 
   return (
@@ -125,7 +127,7 @@ export default function SettingsScreen() {
           <PriceBox label="Motorin" value={prices.dizel} />
         </View>
         <Text style={st.muted}>
-          {prices.source === 'api' && prices.updatedAt ? `Kaynak: Opet · Son güncelleme ${updatedText(prices.updatedAt)}` : 'Henüz güncel fiyat alınamadı.'}
+          {prices.source === 'api' && prices.updatedAt ? `Kaynak: Opet · Son güncelleme ${updatedText(prices.updatedAt)}` : prices.benzin || prices.dizel ? 'Son bilinen fiyatlar gösteriliyor.' : 'Henüz güncel fiyat alınamadı.'}
         </Text>
         <Button title="Şimdi güncelle" variant="secondary" icon="refresh" onPress={refresh} loading={refreshing} />
 

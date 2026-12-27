@@ -159,7 +159,7 @@ export const REAL_TEST: [string, string][] = [
 ];
 
 // KÖR TEST: model geliştirmesi bittikten SONRA yazıldı ve sonucuna bakılarak hiçbir ayar yapılmadı.
-// Raporda modelin gerçek başarısı olarak bu set kullanılır.
+// Hataları sonradan düzeltildi; güncel modelin kör ölçümü kor-test-3-5.mts dosyasındaki set 5tir.
 export const BLIND_TEST: [string, string][] = [
   ['durmak icin frene cok basmam gerekiyor', 'fren'],
   ['frenler eskisi gibi tutmuyor', 'fren'],
@@ -235,7 +235,7 @@ export const BLIND_TEST: [string, string][] = [
 export const BLIND_UNRELATED = ['bu aksam sinemaya gidelim', 'telefonumun sarji bitti', 'kedim hasta', 'ders calismam lazim', 'yemek cok guzeldi', 'hafta sonu deniz'];
 
 // KÖR TEST 2: son modelin başarısını ölçmek için en son yazıldı; sonucuna göre ayar YAPILMADI.
-// Raporda modelin gerçek başarısı olarak bu set kullanılır (kör test 1'deki hatalar sonradan düzeltildiği için).
+// Hataları sonradan düzeltildi; güncel modelin kör ölçümü kor-test-3-5.mts dosyasındaki set 5tir.
 export const BLIND_TEST_2: [string, string][] = [
   ['fren pedalinda titresim var', 'fren'],
   ['frenleme sirasinda uguldama', 'fren'],

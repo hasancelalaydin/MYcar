@@ -7,7 +7,7 @@ import { Badge, Button, Card, Chips, EmptyState, Field, FieldLabel, FormScreen, 
 import { addDays, addMonths, daysUntil, formatDateLong, parseISODate, relativeDays, todayISO } from '@/lib/date';
 import { confirm } from '@/lib/dialog';
 import { parseNumber } from '@/lib/format';
-import { DOC_INFO, DOC_ORDER, firstInspectionGuess, nextMtvDeadline, suggestExpiry } from '@/lib/knowledge';
+import { DOC_INFO, docDescription, DOC_ORDER, firstInspectionGuess, kindOf, nextMtvDeadline, suggestExpiry } from '@/lib/knowledge';
 import { ensureNotificationPermission } from '@/lib/notifications';
 import { goBack } from '@/lib/nav';
 import { useStore } from '@/lib/store';
@@ -101,17 +101,19 @@ export default function DocForm() {
         setError('En az bir taksit seç.');
         return;
       }
+      // İzin kayıttan önce istenir ki ilk hatırlatıcının bildirimi hemen kurulsun
+      await ensureNotificationPermission().catch(() => false);
       for (const d of mtvDocs) if (!mtvDates.includes(d.expiryDate)) deleteDoc(d.id);
       for (const date of mtvDates) {
+        const doc = mtvDocs.find((d) => d.expiryDate === date);
         saveDoc({
-          id: mtvDocs.find((d) => d.expiryDate === date)?.id,
+          id: doc?.id,
           vehicleId: vehicle.id,
           type: 'mtv',
           expiryDate: date,
-          note: note.trim() || undefined,
+          note: note.trim() || (existing ? undefined : doc?.note),
         });
       }
-      await ensureNotificationPermission().catch(() => false);
       goBack();
       return;
     }
@@ -124,17 +126,18 @@ export default function DocForm() {
       setError(`${info.label} ${info.validity} geçerlidir; bitiş tarihi bu kadar ileride olamaz. Yılı kontrol et.`);
       return;
     }
+    // İzin kayıttan önce istenir ki ilk hatırlatıcının bildirimi hemen kurulsun
+    await ensureNotificationPermission().catch(() => false);
+    // Ekleme ekranından yenilenen kaydın boş bırakılan alanları eski değerini korur
     saveDoc({
       id: target?.id,
       vehicleId: vehicle.id,
       type,
       expiryDate: finalExpiry,
-      company: isInsurance ? company.trim() || undefined : undefined,
-      cost: isInsurance && costValue ? costValue : undefined,
-      note: note.trim() || undefined,
+      company: isInsurance ? company.trim() || sameType?.company : undefined,
+      cost: isInsurance ? costValue || sameType?.cost : undefined,
+      note: note.trim() || sameType?.note,
     });
-    // İlk hatırlatıcıda bildirim izni iste
-    await ensureNotificationPermission().catch(() => false);
     goBack();
   };
 
@@ -178,7 +181,7 @@ export default function DocForm() {
           <Text style={st.infoTitle}>
             {info.label} · {info.validity}
           </Text>
-          <Text style={st.infoText}>{info.description}</Text>
+          <Text style={st.infoText}>{docDescription(type, kindOf(vehicle))}</Text>
         </View>
       </Card>
 
@@ -229,7 +232,7 @@ export default function DocForm() {
           <Text style={st.resultLabel}>{isMtv ? 'Son ödeme günü' : 'Son geçerlilik günü'}</Text>
           <Text style={st.resultDate}>{formatDateLong(finalExpiry)}</Text>
         </View>
-        <Badge text={n < 0 ? 'Süresi doldu' : relativeDays(finalExpiry)} fg={u.fg} bg={u.bg} />
+        <Badge text={n < 0 ? info.expiredBadge : relativeDays(finalExpiry)} fg={u.fg} bg={u.bg} />
       </Card>
       {error ? <Text style={st.error}>{error}</Text> : null}
       {sameType && !isMtv ? (

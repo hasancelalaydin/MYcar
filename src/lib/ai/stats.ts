@@ -47,10 +47,14 @@ export function median(values: number[]): number {
 /**
  * Sağlam (robust) z-skoru: ortalama/standart sapma yerine medyan ve MAD kullanır,
  * böylece tek bir hatalı kayıt ölçütü bozmaz (Iglewicz & Hoaglin, 1993).
+ * Kayıtlar birbirine çok yakınsa MAD sıfıra iner: ya hiçbir hata yakalanmaz ya da küçücük fark aykırı sayılır.
+ * Bu yüzden MAD, medyanın %4'ünden küçük alınmaz (3,5 eşiğinde yaklaşık %21 sapmaya karşılık gelir).
  */
+const MIN_MAD_RATIO = 0.04;
+
 export function robustZScores(values: number[]): number[] {
   const med = median(values);
-  const mad = median(values.map((v) => Math.abs(v - med)));
+  const mad = Math.max(median(values.map((v) => Math.abs(v - med))), Math.abs(med) * MIN_MAD_RATIO);
   if (!mad) return values.map(() => 0);
   return values.map((v) => (0.6745 * (v - med)) / mad);
 }

@@ -5,10 +5,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Badge, Card, EmptyState, Fab, Row, SectionTitle, Stat, TabScreen } from '@/components/ui';
 import { VehicleSwitcher } from '@/components/VehicleSwitcher';
 import { predictedText } from '@/lib/ai/usage';
-import { maintenanceDue } from '@/lib/analytics';
+import { kmLeftText, maintenanceDue } from '@/lib/analytics';
 import { addMonths, formatDate, monthKey, monthLabel, todayISO } from '@/lib/date';
-import { formatKm, formatMoney, formatNumber } from '@/lib/format';
-import { templateFor } from '@/lib/knowledge';
+import { formatKm, formatMoney } from '@/lib/format';
+import { vehicleTemplate } from '@/lib/knowledge';
 import { useStore } from '@/lib/store';
 import { colors, space } from '@/theme';
 
@@ -83,13 +83,13 @@ export default function MaintenanceScreen() {
                         ? { fg: colors.warning, bg: colors.warningSoft, t: 'Yaklaşıyor' }
                         : { fg: colors.accent, bg: colors.accentSoft, t: 'Zamanı var' };
                   const parts: string[] = [];
-                  if (d.kmLeft !== undefined) parts.push(d.kmLeft > 0 ? `${formatNumber(d.kmLeft)} km kaldı` : `${formatNumber(-d.kmLeft)} km geçti`);
+                  if (d.kmLeft !== undefined) parts.push(kmLeftText(d.kmLeft));
                   if (d.lastRecord.nextDate) parts.push(formatDate(d.lastRecord.nextDate));
                   else if (d.predictedDate) parts.push(predictedText(d.predictedDate));
                   return (
                     <Row
                       key={d.category}
-                      icon={templateFor(d.category).icon}
+                      icon={vehicleTemplate(d.category, vehicle).icon}
                       iconColor={tone.fg}
                       iconBg={tone.bg}
                       title={d.title}
@@ -113,7 +113,7 @@ export default function MaintenanceScreen() {
                 {g.items.map((r, i) => (
                   <Row
                     key={r.id}
-                    icon={templateFor(r.category).icon}
+                    icon={vehicleTemplate(r.category, vehicle).icon}
                     iconColor={r.category === 'onarim' ? colors.danger : colors.primary}
                     iconBg={r.category === 'onarim' ? colors.dangerSoft : colors.primarySoft}
                     title={r.title}

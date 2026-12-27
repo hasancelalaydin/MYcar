@@ -16,10 +16,14 @@ export function formatKm(n: number): string {
 
 /** "1.250,50" veya "1250.5" gibi Türkçe/İngilizce girişleri sayıya çevirir. */
 export function parseNumber(input: string): number | undefined {
-  const s = input.trim().replace(/\s/g, '').replace(/₺|tl|km|lt|l$/gi, '');
-  if (!s) return undefined;
+  const s = input.trim().replace(/\s/g, '').replace(/₺|tl|km|kwh|lt|l$/gi, '');
+  // Yalnızca rakam ve ayraç kabul edilir ("1e5", "0x10", "12a" sayı sayılmaz)
+  if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return undefined;
   let normalized: string;
-  if (s.includes(',')) {
+  if (s.includes(',') && s.lastIndexOf('.') > s.lastIndexOf(',')) {
+    // İngilizce biçim: virgül binlik, nokta ondalık ("1,250.50")
+    normalized = s.replace(/,/g, '');
+  } else if (s.includes(',')) {
     // Türkçe biçim: nokta binlik, virgül ondalık
     normalized = s.replace(/\./g, '').replace(',', '.');
   } else if ((s.match(/\./g) || []).length > 1) {
@@ -32,6 +36,15 @@ export function parseNumber(input: string): number | undefined {
   }
   const n = Number(normalized);
   return isFinite(n) ? n : undefined;
+}
+
+/**
+ * Litre ve birim fiyat gibi küçük ondalıklı değerler: binlik ayraç beklenmediğinden tek nokta her zaman
+ * ondalıktır ("41.250" litre = 41,25; parseNumber bunu 41.250 olarak okurdu).
+ */
+export function parseDecimal(input: string): number | undefined {
+  const oneDot = !input.includes(',') && (input.match(/\./g) || []).length === 1;
+  return parseNumber(oneDot ? input.replace('.', ',') : input);
 }
 
 // Plakalarda Türkçe harf kullanılmaz; "i"/"ı" her zaman "I" olarak okunur.

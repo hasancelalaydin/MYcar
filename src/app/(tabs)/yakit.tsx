@@ -2,13 +2,13 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { BarChart } from '@/components/BarChart';
+import { MonthlySpend } from '@/components/MonthlySpend';
 import { Card, EmptyState, Fab, Row, SectionTitle, Stat, TabScreen } from '@/components/ui';
 import { VehicleSwitcher } from '@/components/VehicleSwitcher';
-import { averageConsumption, consumptionSegments, monthlySpend } from '@/lib/analytics';
-import { formatDate, MONTHS_SHORT, monthKey, todayISO } from '@/lib/date';
+import { consumptionStats, fuelCostPerKm, monthlySpend } from '@/lib/analytics';
+import { formatDate, monthKey, todayISO } from '@/lib/date';
 import { formatKm, formatMoney, formatNumber } from '@/lib/format';
-import { FUEL_UNIT } from '@/lib/knowledge';
+import { energyWords, FUEL_UNIT } from '@/lib/knowledge';
 import { useStore } from '@/lib/store';
 import { colors, space } from '@/theme';
 
@@ -19,8 +19,7 @@ export default function FuelScreen() {
     () => (vehicle ? data.fuel.filter((r) => r.vehicleId === vehicle.id).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km) : []),
     [data.fuel, vehicle],
   );
-  const segments = useMemo(() => consumptionSegments(records), [records]);
-  const months = useMemo(() => (vehicle ? monthlySpend(data, vehicle.id, 6) : []), [data, vehicle]);
+  const months = useMemo(() => (vehicle ? monthlySpend(data, vehicle.id, 12) : []), [data, vehicle]);
 
   if (!vehicle) {
     return (
@@ -31,26 +30,32 @@ export default function FuelScreen() {
   }
 
   const unit = FUEL_UNIT[vehicle.fuelType];
-  const avg = averageConsumption(segments);
-  const last = segments[segments.length - 1];
+  const electric = vehicle.fuelType === 'elektrik';
+  const words = energyWords(vehicle.fuelType);
+  const { segments, outliers, average: avg } = consumptionStats(records);
+  const perSegment = new Map(segments.map((x) => [`${x.toKm}|${x.date}`, x]));
+  const costPerKm = fuelCostPerKm(records);
   const thisMonth = records.filter((r) => monthKey(r.date) === monthKey(todayISO()));
   const monthTotal = thisMonth.reduce((s, r) => s + r.total, 0);
   const monthLiters = thisMonth.reduce((s, r) => s + r.liters, 0);
-  const perSegment = new Map(segments.map((x) => [`${x.toKm}|${x.date}`, x.per100]));
 
   return (
     <TabScreen
-      title="Yakıt Takibi"
+      title={words.screen}
       subtitle={`${vehicle.brand} ${vehicle.model} · tüketim ve harcama`}
-      footer={<Fab label="Yakıt ekle" onPress={() => router.push('/yakit/ekle')} />}>
+      footer={<Fab label={words.add} onPress={() => router.push('/yakit/ekle')} />}>
       <VehicleSwitcher />
 
       {records.length === 0 ? (
         <EmptyState
-          icon="water"
-          title="Henüz yakıt kaydı yok"
-          body="Her yakıt alımında km, litre ve tutarı gir, istersen fişin fotoğrafını ekle. İki alım arasındaki km’den gerçek tüketimin hesaplanır."
-          action="İlk yakıt alımını ekle"
+          icon={words.icon}
+          title={`Henüz ${words.lower} kaydı yok`}
+          body={
+            electric
+              ? 'Her şarjda tutarı ve km’yi gir. Kayıtlar arasındaki km’den gerçek tüketimin hesaplanır.'
+              : 'Her yakıt alımında tutarı ve km’yi gir, istersen fişin fotoğrafını ekle. Kayıtlar arasındaki km’den gerçek tüketimin hesaplanır.'
+          }
+          action={electric ? 'İlk şarjını ekle' : 'İlk yakıt alımını ekle'}
           onAction={() => router.push('/yakit/ekle')}
         />
       ) : (
@@ -61,40 +66,37 @@ export default function FuelScreen() {
               <Stat
                 label="Ort. tüketim"
                 value={avg ? `${formatNumber(avg, 1)}` : '—'}
-                sub={avg ? `${unit}/100 km` : records.length < 2 ? '2 kayıt gerekli' : 'km farkı gerekli'}
+                sub={avg ? `${unit}/100 km` : records.length > 1 ? 'km farkı gerekli' : electric ? '2 şarj gerekli' : '2 alım gerekli'}
               />
-              <Stat label="Son alım" value={last ? formatNumber(last.per100, 1) : '—'} sub={last ? `${unit}/100 km` : ' '} />
+              <Stat label="Km başı" value={costPerKm ? `${formatNumber(costPerKm, 2)} ₺` : '—'} sub={costPerKm ? `${words.lower} maliyeti` : electric ? '2 şarj gerekli' : '2 alım gerekli'} />
             </View>
           </Card>
 
-          <SectionTitle>Aylık yakıt harcaması</SectionTitle>
+          <SectionTitle>Aylık {words.lower} harcaması</SectionTitle>
           <Card>
-            <BarChart
-              data={months.map((m) => ({ label: MONTHS_SHORT[Number(m.key.slice(5, 7)) - 1], values: [m.fuel] }))}
-              series={[{ label: 'Yakıt', color: colors.warning }]}
-            />
+            <MonthlySpend months={months.map((m) => ({ key: m.key, values: [m.fuel] }))} series={[{ label: words.noun, color: colors.warning }]} />
           </Card>
 
-          <SectionTitle>Yakıt alımları</SectionTitle>
+          <SectionTitle>{words.list}</SectionTitle>
           <Card style={{ paddingVertical: space.xs }}>
             {records.map((r, i) => {
-              const per100 = perSegment.get(`${r.km}|${r.date}`);
+              const seg = perSegment.get(`${r.km}|${r.date}`);
               return (
-                <Row
-                  key={r.id}
-                  icon={r.receiptUri ? 'receipt' : 'water'}
-                  iconColor={colors.warning}
-                  iconBg={colors.warningSoft}
-                  title={`${formatNumber(r.liters, 2)} ${unit} · ${formatNumber(r.pricePerLiter, 2)} ₺/${unit}`}
-                  subtitle={`${formatDate(r.date)} · ${formatKm(r.km)}${r.station ? ` · ${r.station}` : ''}${per100 ? ` · ${formatNumber(per100, 1)} ${unit}/100 km` : ''}`}
-                  right={
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={st.cost}>{formatMoney(r.total)}</Text>
-                    </View>
-                  }
-                  onPress={() => router.push(`/yakit/ekle?id=${r.id}`)}
-                  last={i === records.length - 1}
-                />
+              <Row
+                key={r.id}
+                icon={r.receiptUri ? 'receipt' : words.icon}
+                iconColor={colors.warning}
+                iconBg={colors.warningSoft}
+                title={`${formatNumber(r.liters, 2)} ${unit} · ${formatNumber(r.pricePerLiter, 2)} ₺/${unit}`}
+                subtitle={`${formatDate(r.date)} · ${formatKm(r.km)}${r.station ? ` · ${r.station}` : ''}${seg ? ` · ${formatNumber(seg.per100, 1)} ${unit}/100 km${outliers.has(seg) ? ' (olağan dışı)' : ''}` : ''}`}
+                right={
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={st.cost}>{formatMoney(r.total)}</Text>
+                  </View>
+                }
+                onPress={() => router.push(`/yakit/ekle?id=${r.id}`)}
+                last={i === records.length - 1}
+              />
               );
             })}
           </Card>

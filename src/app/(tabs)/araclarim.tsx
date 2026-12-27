@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Badge, Card, EmptyState, Fab, Icon, IconCircle, Row, SectionTitle, TabScreen } from '@/components/ui';
+import { Badge, Card, EmptyState, Fab, Icon, Row, SectionTitle, TabScreen, VehicleAvatar } from '@/components/ui';
 import { currentKm } from '@/lib/analytics';
 import { formatKm } from '@/lib/format';
-import { FUEL_LABEL, vehicleIcon } from '@/lib/knowledge';
+import { energyWords, FUEL_LABEL } from '@/lib/knowledge';
 import { useStore } from '@/lib/store';
 import { colors, space } from '@/theme';
 
@@ -35,7 +35,9 @@ export default function VehiclesScreen() {
           return (
             <Card key={v.id} style={[st.card, active && st.active]} onPress={() => setActiveVehicle(v.id)}>
               <View style={st.top}>
-                <IconCircle name={vehicleIcon(v)} color={active ? colors.white : colors.primary} bg={active ? colors.primary : colors.primarySoft} size={46} />
+                <Pressable onPress={() => router.push(`/arac/ekle?id=${v.id}`)} hitSlop={6} accessibilityLabel="Araç fotoğrafını değiştir">
+                  <VehicleAvatar vehicle={v} size={56} color={active ? colors.white : colors.primary} bg={active ? colors.primary : colors.primarySoft} />
+                </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={st.title}>
                     {v.brand} {v.model}
@@ -48,7 +50,7 @@ export default function VehiclesScreen() {
               </View>
               <View style={st.meta}>
                 <Meta icon="speedometer" text={formatKm(currentKm(v, data))} />
-                <Meta icon="water" text={FUEL_LABEL[v.fuelType]} />
+                <Meta icon={energyWords(v.fuelType).icon} text={FUEL_LABEL[v.fuelType]} />
                 <Meta icon="document-text" text={`${counts.fuel + counts.maint + counts.docs} kayıt`} />
               </View>
               <Row

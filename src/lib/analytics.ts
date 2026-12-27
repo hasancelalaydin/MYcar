@@ -3,9 +3,9 @@
 
 import { predictDateForKm, predictedText, usageModel, type UsageModel } from './ai/usage';
 import { OUTLIER_Z, robustZScores } from './ai/stats';
-import { addMonths, daysUntil, formatDateLong, monthKey, todayISO } from './date';
+import { addMonths, daysUntil, formatDateLong, monthKey, parseISODate, todayISO } from './date';
 import { formatMoney, formatNumber } from './format';
-import { DOC_INFO, FUEL_UNIT, priceKeyFor, templateFor } from './knowledge';
+import { DOC_INFO, energyWords, FUEL_UNIT, kindOf, priceKeyFor, vehicleTemplate } from './knowledge';
 import type { AppData, DocReminder, FuelRecord, MaintenanceCategory, MaintenanceRecord, Vehicle } from './types';
 
 export type ConsumptionSegment = {
@@ -51,14 +51,73 @@ export function averageConsumption(segments: ConsumptionSegment[]): number | und
   return km > 0 ? (liters / km) * 100 : undefined;
 }
 
-export function currentKm(vehicle: Vehicle, data: AppData): number {
-  let km = vehicle.km;
-  for (const r of data.fuel) if (r.vehicleId === vehicle.id && r.km > km) km = r.km;
-  for (const r of data.maintenance) if (r.vehicleId === vehicle.id && r.km > km) km = r.km;
+/** Tüm ekranlarda aynı sonuç çıksın diye: aralıklar, aykırı olanlar ve aykırılar çıkarılmış ortalama. */
+export function consumptionStats(fuel: FuelRecord[]) {
+  const segments = consumptionSegments(fuel);
+  const outliers = consumptionOutliers(segments);
+  return { segments, outliers, average: averageConsumption(segments.filter((x) => !outliers.has(x))) };
+}
+
+/** Km başı maliyet için gereken en az yol; daha kısası yanıltır. */
+const MIN_COST_KM = 200;
+
+/**
+ * Km başı yakıt maliyeti: son 12 aydaki alımların km aralığına göre.
+ * İlk alımın yakıtı aralıktan önceki yola aittir (Denklem 1'deki gibi); katılırsa maliyet şişer.
+ */
+export function fuelCostPerKm(fuel: FuelRecord[]): number | undefined {
+  const yearAgo = addMonths(todayISO(), -12);
+  const [first, ...rest] = fuel.filter((r) => r.date >= yearAgo).sort((a, b) => a.km - b.km || a.date.localeCompare(b.date));
+  if (rest.length === 0) return undefined;
+  const dist = rest[rest.length - 1].km - first.km;
+  return dist > MIN_COST_KM ? rest.reduce((s, r) => s + r.total, 0) / dist : undefined;
+}
+
+/** Aracın yakıt ve bakım kayıtlarındaki en yüksek km. */
+export function highestRecordKm(data: AppData, vehicleId: string): number {
+  let km = 0;
+  for (const r of data.fuel) if (r.vehicleId === vehicleId && r.km > km) km = r.km;
+  for (const r of data.maintenance) if (r.vehicleId === vehicleId && r.km > km) km = r.km;
   return km;
 }
 
+/** Güncel km kayıtlardan türetilir; yanlış km'li kayıt silinince araç eski km'sine döner. */
+export function currentKm(vehicle: Vehicle, data: AppData): number {
+  return Math.max(vehicle.km, highestRecordKm(data, vehicle.id));
+}
+
+/** Aracın en son yakıt alımı veya şarjı. */
+export function lastFuelRecord(data: AppData, vehicleId: string): FuelRecord | undefined {
+  return data.fuel.filter((r) => r.vehicleId === vehicleId).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km)[0];
+}
+
 export type MonthBucket = { key: string; fuel: number; maintenance: number };
+
+const monthTotal = (m: MonthBucket) => m.fuel + m.maintenance;
+
+/** Aylık ortalama: bu ay bitmediği için tamamlanmış aylardan, onlar yoksa bu aydan hesaplanır. */
+export function monthlyAverage(months: MonthBucket[]): number {
+  const completed = months.slice(0, -1).filter((m) => monthTotal(m) > 0);
+  const base = completed.length ? completed : months.filter((m) => monthTotal(m) > 0);
+  return base.length ? base.reduce((s, m) => s + monthTotal(m), 0) / base.length : 0;
+}
+
+/**
+ * Kullanım modeli kurulamadığında gelecek ay yakıt tahmini: tamamlanmış son 3 ayın ağırlıklı ortalaması.
+ * Yarım kalan bu ay katılmaz; hiç tamamlanmış ay yoksa bu ayın hızı aya yayılır.
+ */
+export function trendForecast(months: MonthBucket[], today = todayISO()): number | undefined {
+  const fuelMonths = months.slice(-4, -1).map((m) => m.fuel);
+  const weights = [1, 2, 3];
+  const wSum = fuelMonths.reduce((s, v, i) => (v > 0 ? s + weights[i] : s), 0);
+  if (wSum > 0) return fuelMonths.reduce((s, v, i) => (v > 0 ? s + v * weights[i] : s), 0) / wSum;
+
+  const spent = months[months.length - 1]?.fuel ?? 0;
+  const date = parseISODate(today);
+  const day = date.getDate();
+  if (spent <= 0 || day < 7) return undefined;
+  return (spent / day) * new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+}
 
 export function monthlySpend(data: AppData, vehicleId: string, months = 6): MonthBucket[] {
   const today = todayISO();
@@ -107,15 +166,17 @@ export function maintenanceDue(data: AppData, vehicle: Vehicle, usage = usageMod
     const daysLeft = r.nextDate ? daysUntil(r.nextDate) : undefined;
     const predictedDate = usage && r.nextKm !== undefined && kmLeft! > 0 ? predictDateForKm(usage, r.nextKm) : undefined;
     const predictedDays = predictedDate ? daysUntil(predictedDate) : undefined;
+    // Kısa aralıklı bakımlarda (motosiklette 2.000 km) uyarı aralığın son çeyreğinde başlar
+    const warnKm = r.nextKm ? Math.min(1000, (r.nextKm - r.km) / 4) : 0;
     let status: DueItem['status'] = 'iyi';
     if ((kmLeft !== undefined && kmLeft <= 0) || (daysLeft !== undefined && daysLeft <= 0)) status = 'gecti';
     else if (
-      (kmLeft !== undefined && kmLeft <= 1000) ||
+      (kmLeft !== undefined && kmLeft <= warnKm) ||
       (daysLeft !== undefined && daysLeft <= 30) ||
       (usage?.reliable && predictedDays !== undefined && predictedDays <= 14)
     )
       status = 'yaklasti';
-    out.push({ category, title: templateFor(category).label, lastRecord: r, kmLeft, daysLeft, predictedDate, status });
+    out.push({ category, title: vehicleTemplate(category, vehicle).label, lastRecord: r, kmLeft, daysLeft, predictedDate, status });
   }
   const rank = { gecti: 0, yaklasti: 1, iyi: 2 };
   const soon = (d: DueItem) => d.daysLeft ?? (d.predictedDate ? daysUntil(d.predictedDate) : 9999);
@@ -128,12 +189,30 @@ export function upcomingDocs(data: AppData, vehicleId?: string): DocReminder[] {
     .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
 }
 
+/** "1.200 km kaldı", "300 km geçti", "Bakım km’sine geldi" */
+export function kmLeftText(kmLeft: number): string {
+  if (kmLeft === 0) return 'Bakım km’sine geldi';
+  return kmLeft > 0 ? `${formatNumber(kmLeft)} km kaldı` : `${formatNumber(-kmLeft)} km geçti`;
+}
+
+export function daysLeftText(daysLeft: number): string {
+  if (daysLeft === 0) return 'Son gün bugün';
+  return daysLeft > 0 ? `${daysLeft} gün kaldı` : `${-daysLeft} gün geçti`;
+}
+
 export type Insight = {
   level: 'iyi' | 'uyari' | 'bilgi' | 'kritik';
   icon: string;
   title: string;
   body: string;
 };
+
+/** Ana sayfanın alt başlığı: uyarılara göre aracın genel durumu. */
+export function statusLine(insights: Insight[]): string {
+  if (insights.some((i) => i.level === 'kritik')) return 'Acil ilgilenmen gereken işlemler var';
+  if (insights.some((i) => i.level === 'uyari')) return 'Göz atman gereken uyarılar var';
+  return 'Her şey kontrol altında';
+}
 
 export type AnalysisSummary = {
   avgPer100?: number;
@@ -156,12 +235,12 @@ export type AnalysisSummary = {
 export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
   const fuel = data.fuel.filter((r) => r.vehicleId === vehicle.id);
   const maint = data.maintenance.filter((r) => r.vehicleId === vehicle.id);
-  const segments = consumptionSegments(fuel);
   const unit = FUEL_UNIT[vehicle.fuelType];
   const electric = vehicle.fuelType === 'elektrik';
-  const outlierSet = consumptionOutliers(segments);
+  const motorcycle = kindOf(vehicle) === 'motosiklet';
+  const words = energyWords(vehicle.fuelType);
   // Aykırı değerler (ör. yanlış girilen km) ortalamayı bozmasın
-  const avgPer100 = averageConsumption(segments.filter((x) => !outlierSet.has(x)));
+  const { segments, outliers: outlierSet, average: avgPer100 } = consumptionStats(fuel);
   const lastSegment = segments.length ? segments[segments.length - 1] : undefined;
   const lastPer100 = lastSegment?.per100;
   const usage = usageModel(data, vehicle);
@@ -171,34 +250,22 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
   const maint12 = maint.filter((r) => r.date >= yearAgo);
   const totalFuel12m = fuel12.reduce((s, r) => s + r.total, 0);
   const totalMaintenance12m = maint12.reduce((s, r) => s + r.cost, 0);
-
-  // km başı maliyet: son 12 aydaki kayıtların km aralığına göre
-  const kms = [...fuel12, ...maint12].map((r) => r.km);
-  const kmRange = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
-  const costPerKm = kmRange > 200 ? (totalFuel12m + totalMaintenance12m) / kmRange : undefined;
+  const costPerKm = fuelCostPerKm(fuel);
 
   const months = monthlySpend(data, vehicle.id, 6);
-  const active = months.filter((x) => x.fuel + x.maintenance > 0);
-  const monthlyAvg = active.length ? active.reduce((s, x) => s + x.fuel + x.maintenance, 0) / active.length : 0;
+  const monthlyAvg = monthlyAverage(months);
 
   // Gelecek ay yakıt tahmini: tercihen kullanım modeli (günlük km) × ortalama tüketim × güncel birim fiyat
   const key = priceKeyFor(vehicle.fuelType);
-  const lastPrice = [...fuel].sort((a, b) => a.date.localeCompare(b.date)).pop()?.pricePerLiter;
-  const unitPrice = (key ? data.settings.fuelPrices[key] : undefined) ?? lastPrice;
+  const unitPrice = (key ? data.settings.fuelPrices[key] : undefined) ?? lastFuelRecord(data, vehicle.id)?.pricePerLiter;
   let forecastNextMonth: number | undefined;
   let forecastMethod: AnalysisSummary['forecastMethod'];
   if (usage && avgPer100 && unitPrice) {
     forecastNextMonth = ((usage.kmPerDay * 30 * avgPer100) / 100) * unitPrice;
     forecastMethod = 'model';
   } else {
-    // Yedek yöntem: tamamlanmış son 3 ayın ağırlıklı ortalaması (içinde bulunulan ay eksik olduğundan katılmaz)
-    const fuelMonths = months.slice(-4, -1).map((x) => x.fuel);
-    const weights = [1, 2, 3];
-    const wSum = fuelMonths.reduce((s, v, i) => (v > 0 ? s + weights[i] : s), 0);
-    if (wSum > 0) {
-      forecastNextMonth = fuelMonths.reduce((s, v, i) => (v > 0 ? s + v * weights[i] : s), 0) / wSum;
-      forecastMethod = 'trend';
-    }
+    forecastNextMonth = trendForecast(months);
+    if (forecastNextMonth) forecastMethod = 'trend';
   }
 
   const insights: Insight[] = [];
@@ -211,9 +278,11 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
       level: 'uyari',
       icon: 'pulse',
       title: `Olağan dışı tüketim tespit edildi`,
-      body: `${formatDateLong(recentOutlier.date)} alımında ${formatNumber(recentOutlier.per100, 1)} ${unit}/100 km çıktı; normalin ${formatNumber(avgPer100, 1)}. ${
+      body: `${formatDateLong(recentOutlier.date)} ${electric ? 'şarjında' : 'alımında'} ${formatNumber(recentOutlier.per100, 1)} ${unit}/100 km çıktı; normalin ${formatNumber(avgPer100, 1)}. ${
         high
-          ? 'Km veya miktar yanlış girilmiş olabilir; doğruysa yakıt kaçağı ya da arıza belirtisi olabilir.'
+          ? electric
+            ? 'Km veya miktar yanlış girilmiş olabilir; doğruysa batarya ya da şarj sorunu belirtisi olabilir.'
+            : 'Km veya miktar yanlış girilmiş olabilir; doğruysa yakıt kaçağı ya da arıza belirtisi olabilir.'
           : 'Km veya miktar yanlış girilmiş olabilir; kaydı kontrol et.'
       } Bu değer ortalamaya katılmadı.`,
     });
@@ -223,11 +292,13 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
       insights.push({
         level: 'uyari',
         icon: 'trending-up',
-        title: `Yakıt tüketimi %${Math.round(diff * 100)} arttı`,
-        body: `Son dolumda ${formatNumber(lastPer100, 1)} ${unit}/100 km tükettin; ortalaman ${formatNumber(avgPer100, 1)}. ${
+        title: `${electric ? 'Enerji' : 'Yakıt'} tüketimi %${Math.round(diff * 100)} arttı`,
+        body: `${electric ? 'Son şarjda' : 'Son dolumda'} ${formatNumber(lastPer100, 1)} ${unit}/100 km tükettin; ortalaman ${formatNumber(avgPer100, 1)}. ${
           electric
             ? 'Lastik basıncını kontrol et; soğuk hava, klima/ısıtıcı ve yüksek hız tüketimi artırır.'
-            : 'Lastik basıncını, hava filtresini ve buji durumunu kontrol ettir. Yoğun şehir içi kullanım da artışa neden olur.'
+            : motorcycle
+              ? 'Lastik basıncını, zincir gerginliğini, hava filtresini ve bujiyi kontrol et.'
+              : 'Lastik basıncını, hava filtresini ve buji durumunu kontrol ettir. Yoğun şehir içi kullanım da artışa neden olur.'
         }`,
       });
     } else if (diff < -0.1) {
@@ -235,7 +306,7 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
         level: 'iyi',
         icon: 'trending-down',
         title: 'Tüketimin düştü, harika!',
-        body: `Son dolumda ortalamanın %${Math.round(-diff * 100)} altında tükettin (${formatNumber(lastPer100, 1)} ${unit}/100 km).`,
+        body: `${electric ? 'Son şarjda' : 'Son dolumda'} ortalamanın %${Math.round(-diff * 100)} altında tükettin (${formatNumber(lastPer100, 1)} ${unit}/100 km).`,
       });
     }
   } else if (fuel.length > 1 && segments.length === 0) {
@@ -244,7 +315,7 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
       level: 'uyari',
       icon: 'alert-circle',
       title: 'Kayıtlardan tüketim hesaplanamadı',
-      body: 'Yakıt kayıtlarındaki km’ler aynı ya da birbirinden çok uzak. Kayıtlara dokunup km’leri kontrol et; her alımda göstergedeki güncel km’yi yaz.',
+      body: `${words.noun} kayıtlarındaki km’ler aynı ya da birbirinden çok uzak. Kayıtlara dokunup km’leri kontrol et; her alımda göstergedeki güncel km’yi yaz.`,
     });
   } else if (fuel.length === 1) {
     insights.push({
@@ -291,14 +362,14 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
   for (const d of maintenanceDue(data, vehicle, usage)) {
     if (d.status === 'iyi') continue;
     const parts: string[] = [];
-    if (d.kmLeft !== undefined) parts.push(d.kmLeft <= 0 ? `${formatNumber(-d.kmLeft)} km geçti` : `${formatNumber(d.kmLeft)} km kaldı`);
-    if (d.daysLeft !== undefined) parts.push(d.daysLeft <= 0 ? `${-d.daysLeft} gün geçti` : `${d.daysLeft} gün kaldı`);
+    if (d.kmLeft !== undefined) parts.push(kmLeftText(d.kmLeft));
+    if (d.daysLeft !== undefined) parts.push(daysLeftText(d.daysLeft));
     if (d.predictedDate) parts.push(predictedText(d.predictedDate));
     insights.push({
       level: d.status === 'gecti' ? 'kritik' : 'uyari',
       icon: 'construct',
       title: `${d.title}: ${d.status === 'gecti' ? 'zamanı geçti' : 'zamanı yaklaşıyor'}`,
-      body: `${parts.join(' · ')}. ${templateFor(d.category).tip}`,
+      body: `${parts.join(' · ')}. ${vehicleTemplate(d.category, vehicle).tip}`,
     });
   }
 
@@ -309,13 +380,8 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
       insights.push({
         level: 'kritik',
         icon: 'alert-circle',
-        title: doc.type === 'mtv' ? 'MTV son ödeme günü geçti' : `${DOC_INFO[doc.type].label} süresi doldu`,
-        body:
-          doc.type === 'mtv'
-            ? 'Ödemediysen gecikme zammı işliyor. Ödediysen Hatırlatıcı’dan bu taksitin seçimini kaldır.'
-            : DOC_INFO[doc.type].mandatory
-              ? 'Bu zorunlu bir yükümlülük; ceza ve trafikten men riskine karşı hemen yenile.'
-              : 'Kaskon şu an geçersiz; olası hasarlar karşılanmaz.',
+        title: DOC_INFO[doc.type].expiredTitle,
+        body: DOC_INFO[doc.type].expiredAdvice,
       });
     } else if (n <= 15) {
       insights.push({
@@ -336,11 +402,11 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
     insights.push({
       level: 'bilgi',
       icon: 'bulb',
-      title: `Gelecek ay yakıt tahmini: ${formatMoney(forecastNextMonth)}`,
+      title: `Gelecek ay ${words.lower} tahmini: ${formatMoney(forecastNextMonth)}`,
       body:
         forecastMethod === 'model' && usage
           ? `Günde ortalama ${formatNumber(usage.kmPerDay, 0)} km gittiğin öğrenildi; ayda yaklaşık ${formatNumber(usage.kmPerDay * 30, 0)} km. Sabit hızda sürüş ve doğru lastik basıncıyla tüketimi %10 azaltırsan ayda ≈ ${formatMoney(saving)} tasarruf edersin.`
-          : `Son ayların harcamasına göre hesaplandı. Ani hızlanma ve rölantide beklemeyi azaltmak ayda ≈ ${formatMoney(saving)} tasarruf sağlayabilir.`,
+          : `Son ayların harcamasına göre hesaplandı. ${electric ? 'Yumuşak hızlanma ve rejeneratif frenleme' : 'Ani hızlanma ve rölantide beklemeyi azaltmak'} ayda ≈ ${formatMoney(saving)} tasarruf sağlayabilir.`,
     });
   }
 
@@ -363,7 +429,7 @@ export function analyze(data: AppData, vehicle: Vehicle): AnalysisSummary {
       icon: 'checkmark-circle',
       title: 'Her şey yolunda görünüyor',
       body: fuel.length + maint.length === 0
-        ? 'Yakıt ve bakım kayıtları ekledikçe burada sana özel analizler göreceksin.'
+        ? `${words.noun} ve bakım kayıtları ekledikçe burada sana özel analizler göreceksin.`
         : 'Yaklaşan bir işlem veya olağan dışı bir masraf yok.',
     });
   }

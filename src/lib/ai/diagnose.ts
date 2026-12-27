@@ -2,9 +2,10 @@
 // aracın kendi verileriyle (geciken bakım, mevsim, yaş, yakıt tipi) bağlama göre ağırlıklandırır.
 
 import { analyze, maintenanceDue } from '../analytics';
+import { kindOf } from '../knowledge';
 import type { AppData, MaintenanceCategory, Vehicle } from '../types';
-import { faultById, FAULTS, NOT_IN_EV, type FaultClass } from './faults';
-import { definitiveHits, lexiconHits } from './lexicon';
+import { faultById, FAULTS, NOT_IN_EV, NOT_IN_MOTORCYCLE, type FaultClass } from './faults';
+import { definitiveHits, clarify, lexiconHits, missingPart } from './lexicon';
 import { autocorrect, coverage, evidence, predict, specificity, trainNaiveBayes, type NBModel } from './naiveBayes';
 
 /** Araçla ilgisi olmayan cümleler: model bunlara benzeyen girişleri bir arızaya zorla bağlamaz (ret sınıfı). */
@@ -36,6 +37,23 @@ const OUT_OF_DOMAIN_EXAMPLES = [
   'bilgisayarım çok yavaş',
   'kulaklığım bozuldu',
   'internet çekmiyor',
+  'en yakın hastane nerede',
+  'trafik nasıl bugün',
+  'hangi arabayı almalıyım',
+  'en güzel araba hangisi',
+  'bana bir fıkra anlat',
+  'saat kaç oldu',
+  'doğum günü hediyesi alacağım',
+  'fatura ödedim',
+  'yeni ayakkabı aldım',
+  'dersten kaldım',
+  'ders çalışıyorum',
+  'yemek sipariş ettik',
+  'misafir gelecek',
+  'altın fiyatı ne kadar',
+  'benzin fiyatları ne kadar',
+  'köpeğimi gezdirdim',
+  'tuttuğum takım kazandı',
 ];
 
 let cached: NBModel | undefined;
@@ -58,6 +76,10 @@ export type DiagnosisResult = {
 
 export type Diagnosis = {
   understood: boolean;
+  /** Belirti, bu araçta bulunmayan bir sistemi anlatıyorsa o sistem (ör. elektrikli araçta egzoz) */
+  notInVehicle?: FaultClass;
+  /** Belirtide geçen ama bu araç türünde bulunmayan parça (ör. motosiklette "Kapı") */
+  missingPart?: string;
   results: DiagnosisResult[];
 };
 
@@ -81,8 +103,9 @@ function contextPriors(data: AppData, vehicle: Vehicle) {
 
   const impossible = new Set<string>();
   if (vehicle.fuelType === 'elektrik') for (const id of NOT_IN_EV) impossible.add(id);
-  // Motosiklette klima yoktur
-  if (vehicle.kind === 'motosiklet') impossible.add('klima');
+  // Motosiklette klima ve triger/V kayışı yoktur (scooterın varyatör kayışı aktarma sınıfındadır)
+  if (vehicle.kind === 'motosiklet') for (const id of NOT_IN_MOTORCYCLE) impossible.add(id);
+  if (vehicle.fuelType !== 'elektrik') for (const f of FAULTS) if (f.electricOnly) impossible.add(f.id);
 
   for (const d of maintenanceDue(data, vehicle)) {
     const id = DUE_TO_FAULT[d.category];
@@ -108,6 +131,13 @@ function contextPriors(data: AppData, vehicle: Vehicle) {
   return { weight, reasons, impossible };
 }
 
+/** Sonuçta o aracın türüne ve yakıtına uygun ad ve öneri kullanılır. */
+function forVehicle(fault: FaultClass, vehicle?: Vehicle): FaultClass {
+  const own = vehicle?.fuelType === 'elektrik' ? ((vehicle.kind === 'motosiklet' && fault.electricMotorcycle) || fault.electric) : undefined;
+  const byKind = vehicle?.kind === 'motosiklet' ? fault.motorcycle : vehicle ? fault.car : undefined;
+  return { ...fault, ...byKind, ...own };
+}
+
 /** Sözlükte adı geçen parçanın sınıfına uygulanan önsel çarpan (parça adı, genel ifadeden güçlü ipucudur). */
 const LEXICON_BOOST = 12;
 /** Tek başına arızayı belirleyen belirtilerin önsel çarpanı */
@@ -115,23 +145,33 @@ const DEFINITIVE_BOOST = 1000;
 
 /** Belirti metnini analiz eder; en olası 3 nedeni döndürür. */
 export function diagnose(rawText: string, data: AppData, vehicle?: Vehicle): Diagnosis {
+  // Motosiklette kapı, otomobilde gidon gibi araçta olmayan bir parça soruluyorsa tahmin yürütülmez
+  const part = vehicle && missingPart(rawText, kindOf(vehicle), vehicle.fuelType);
+  if (part) return { understood: false, missingPart: part, results: [] };
+
   const model = faultModel();
   // Yazım hataları önce düzeltilir; sözlük hem ham hem düzeltilmiş metinde aranır
-  const text = autocorrect(model, rawText);
+  const text = autocorrect(model, clarify(rawText));
   const ctx = vehicle
     ? contextPriors(data, vehicle)
-    : { weight: {}, reasons: {} as Record<string, string[]>, impossible: new Set<string>() };
+    : { weight: {}, reasons: {} as Record<string, string[]>, impossible: new Set(FAULTS.filter((f) => f.electricOnly).map((f) => f.id)) };
   const hits = [...new Set([...lexiconHits(rawText), ...lexiconHits(text)])];
   const weight: Record<string, number> = { ...ctx.weight };
   for (const id of hits) weight[id] = (weight[id] ?? 1) * LEXICON_BOOST;
-  const definitive = definitiveHits(rawText, vehicle?.kind);
+  const definitive = definitiveHits(rawText, vehicle && kindOf(vehicle), vehicle?.fuelType);
+  // Elektrikli motosiklette şanzıman yoktur ama aktarma zinciri ya da kayışı vardır
+  if (vehicle?.kind === 'motosiklet' && definitive.includes('sanziman')) ctx.impossible.delete('sanziman');
   for (const id of definitive) {
     weight[id] = (weight[id] ?? 1) * DEFINITIVE_BOOST;
     if (!hits.includes(id)) hits.push(id);
   }
 
   let preds = predict(model, text, weight);
-  // Araçta bulunmayan sistemlerin arızaları gösterilmez (elektrikli araçta yağ/egzoz, motosiklette klima)
+  // Araçta bulunmayan sistemlerin arızaları gösterilmez (elektrikli araçta yağ/egzoz, motosiklette klima).
+  // En olası sistem bu araçta yoksa zorla başka bir arıza gösterilmez, durum açıkça söylenir
+  const first = preds[0];
+  const missing = first && ctx.impossible.has(first.label) && (hits.includes(first.label) || first.probability >= 0.6) ? faultById(first.label) : undefined;
+  if (vehicle && missing && !missing.electricOnly) return { understood: false, notInVehicle: missing, results: [] };
   if (ctx.impossible.size) {
     preds = preds.filter((p) => !ctx.impossible.has(p.label));
     const sum = preds.reduce((a, p) => a + p.probability, 0);
@@ -145,7 +185,7 @@ export function diagnose(rawText: string, data: AppData, vehicle?: Vehicle): Dia
   const results = preds
     .filter((p) => p.label !== OUT_OF_DOMAIN)
     .slice(0, 3)
-    .map((p) => ({ fault: faultById(p.label)!, probability: p.probability, reasons: ctx.reasons[p.label] ?? [] }));
+    .map((p) => ({ fault: forVehicle(faultById(p.label)!, vehicle), probability: p.probability, reasons: ctx.reasons[p.label] ?? [] }));
   // Tahmin gösterilmez: metin araçla ilgisizse, sözcüklerin çoğu tanınmıyorsa ya da yalnızca
   // "ses geliyor" gibi her arızada geçen genel ifadeler varsa (kullanıcıdan ayrıntı istenir).
   // Belirtide bir parça adı geçiyor ve en olası sonuç o parçanın sistemiyse tahmin her zaman gösterilir.

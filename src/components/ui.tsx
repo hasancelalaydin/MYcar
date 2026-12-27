@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -18,6 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { vehicleIcon, type VehicleProfile } from '@/lib/knowledge';
 import { colors, radius, shadow, space } from '@/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -220,7 +222,7 @@ export function Chips<T extends string | number>({
   onChange,
   scroll,
 }: {
-  options: { value: T; label: string; icon?: string }[];
+  options: { value: T; label: string; icon?: string; image?: string }[];
   /** Dizi verilirse birden fazla seçim gösterilir */
   value: T | T[] | undefined;
   onChange: (v: T) => void;
@@ -235,7 +237,11 @@ export function Chips<T extends string | number>({
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
         style={[styles.chip, active && styles.chipActive]}>
-        {o.icon ? <Icon name={o.icon} size={15} color={active ? colors.white : colors.textMuted} /> : null}
+        {o.image ? (
+          <Image source={{ uri: o.image }} style={styles.chipImage} contentFit="cover" />
+        ) : o.icon ? (
+          <Icon name={o.icon} size={15} color={active ? colors.white : colors.textMuted} />
+        ) : null}
         <Text style={[styles.chipText, active && { color: colors.white }]}>{o.label}</Text>
       </Pressable>
     );
@@ -317,6 +323,31 @@ export function IconCircle({ name, color, bg, size = 40 }: { name: string; color
       <Icon name={name} size={size * 0.5} color={color} />
     </View>
   );
+}
+
+/** Aracın profil fotoğrafı; fotoğraf yoksa türüne göre simge gösterilir. */
+export function VehicleAvatar({
+  vehicle,
+  size = 46,
+  color = colors.primary,
+  bg = colors.primarySoft,
+}: {
+  vehicle: VehicleProfile & { photoUri?: string };
+  size?: number;
+  color?: string;
+  bg?: string;
+}) {
+  if (vehicle.photoUri) {
+    return (
+      <Image
+        source={{ uri: vehicle.photoUri }}
+        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg }}
+        contentFit="cover"
+        accessibilityLabel="Araç fotoğrafı"
+      />
+    );
+  }
+  return <IconCircle name={vehicleIcon(vehicle)} color={color} bg={bg} size={size} />;
 }
 
 export function Row({
@@ -423,6 +454,7 @@ export const styles = StyleSheet.create({
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipImage: { width: 22, height: 22, borderRadius: 11, marginLeft: -6, marginVertical: -3 },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   badgeText: { fontSize: 12, fontWeight: '700' },

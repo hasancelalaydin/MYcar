@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Badge, Button, Card, Chips, EmptyState, Field, FormScreen, Icon, IconCircle, SectionTitle } from '@/components/ui';
 import { VehicleSwitcher } from '@/components/VehicleSwitcher';
-import { diagnose, type Diagnosis } from '@/lib/ai/diagnose';
+import { diagnose } from '@/lib/ai/diagnose';
 import { URGENCY_LABEL, type Urgency } from '@/lib/ai/faults';
+import { fuelNoun, kindOf } from '@/lib/knowledge';
 import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
+const EXAMPLES_EV = ['Araç şarj olmuyor', 'Menzil çok düştü', 'Frenlerken gıcırtı sesi geliyor', 'Klima soğutmuyor'];
+const EXAMPLES_MOTO = ['Zincirden ses geliyor', 'Marşa basınca çalışmıyor', 'Gidon titriyor', 'Ön fren zayıf tutuyor'];
 const EXAMPLES = ['Frenlerken gıcırtı sesi geliyor', 'Araç sabahları zor çalışıyor', 'Hararet göstergesi yükseliyor', 'Yüksek hızda direksiyon titriyor'];
 
 const URGENCY_TONE: Record<Urgency, { fg: string; bg: string }> = {
@@ -23,7 +26,8 @@ export default function AssistantScreen() {
   const { data, activeVehicle: vehicle } = useStore();
   const [text, setText] = useState('');
   const [asked, setAsked] = useState('');
-  const [result, setResult] = useState<Diagnosis>();
+  // Araç değiştirilince sonuç yeni araca göre yeniden hesaplanır
+  const result = useMemo(() => (asked && vehicle ? diagnose(asked, data, vehicle) : undefined), [asked, data, vehicle]);
 
   if (!vehicle) {
     return (
@@ -38,7 +42,6 @@ export default function AssistantScreen() {
     if (!q) return;
     setText(q);
     setAsked(q);
-    setResult(diagnose(q, data, vehicle));
   };
 
   const top = result?.understood ? result.results[0] : undefined;
@@ -65,10 +68,26 @@ export default function AssistantScreen() {
         returnKeyType="search"
         blurOnSubmit
       />
-      <Chips options={EXAMPLES.map((e) => ({ value: e, label: e }))} value={undefined} onChange={(e) => run(e)} scroll />
+      <Chips options={(vehicle.fuelType === 'elektrik' ? EXAMPLES_EV : kindOf(vehicle) === 'motosiklet' ? EXAMPLES_MOTO : EXAMPLES).map((e) => ({ value: e, label: e }))} value={undefined} onChange={(e) => run(e)} scroll />
       <Button title="Analiz et" icon="sparkles" onPress={() => run()} disabled={!text.trim()} />
 
-      {result && !result.understood ? (
+      {result?.missingPart ? (
+        <Card style={st.row}>
+          <Icon name="information-circle" size={22} color={colors.info} />
+          <Text style={[st.muted, { flex: 1 }]}>
+            “{asked}” belirtisinde geçen parça ({result.missingPart}), {vehicle.brand} {vehicle.model} aracında yok. Üstten doğru
+            aracı seçtiğinden emin ol ya da belirtiyi başka sözcüklerle yaz.
+          </Text>
+        </Card>
+      ) : result?.notInVehicle ? (
+        <Card style={st.row}>
+          <Icon name="information-circle" size={22} color={colors.info} />
+          <Text style={[st.muted, { flex: 1 }]}>
+            “{asked}” belirtisi “{result.notInVehicle.label}” sistemini anlatıyor; {vehicle.brand} {vehicle.model} {fuelNoun(vehicle)} olduğu için bu sistem
+            aracında yok. Üstten doğru aracı seçtiğinden emin ol ya da belirtiyi başka sözcüklerle yaz.
+          </Text>
+        </Card>
+      ) : result && !result.understood ? (
         <Card style={st.row}>
           <Icon name="help-circle" size={22} color={colors.warning} />
           <Text style={[st.muted, { flex: 1 }]}>

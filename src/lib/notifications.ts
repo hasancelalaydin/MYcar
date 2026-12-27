@@ -5,7 +5,7 @@ import { maintenanceDue } from './analytics';
 import { usageModel } from './ai/usage';
 import { addDays, formatDate, formatDateLong, parseISODate } from './date';
 import { formatNumber } from './format';
-import { DOC_INFO, templateFor } from './knowledge';
+import { DOC_INFO, reminderTitle } from './knowledge';
 import type { AppData } from './types';
 
 const supported = Platform.OS === 'ios' || Platform.OS === 'android';
@@ -71,22 +71,11 @@ function plan(data: AppData): Planned[] {
     for (const days of offsets) {
       const date = at(addDays(doc.expiryDate, -days), NOTIFY_HOUR);
       if (date.getTime() <= now) continue;
-      const mtv = doc.type === 'mtv';
       out.push({
         date,
-        title: mtv
-          ? days === 0
-            ? 'MTV taksitinin son ödeme günü bugün!'
-            : days === 1
-              ? 'MTV taksitinin son ödeme günü yarın!'
-              : `MTV taksitinin son ödeme gününe ${days} gün kaldı`
-          : days === 0
-            ? `${info.label} bugün sona eriyor!`
-            : days === 1
-              ? `${info.label} yarın sona eriyor!`
-              : `${info.label} bitişine ${days} gün kaldı`,
+        title: reminderTitle(doc.type, days),
         body: `${vehicleName(doc.vehicleId)} · Son gün ${formatDate(doc.expiryDate)}. ${
-          mtv ? 'Ödemeyi unutma.' : doc.type === 'muayene' ? 'Randevunu almayı unutma.' : 'Yenilemeyi unutma.'
+          doc.type === 'mtv' ? 'Ödemeyi unutma.' : doc.type === 'muayene' ? 'Randevunu almayı unutma.' : 'Yenilemeyi unutma.'
         }`,
       });
     }
@@ -95,48 +84,38 @@ function plan(data: AppData): Planned[] {
     if (info.mandatory && after.getTime() > now) {
       out.push({
         date: after,
-        title: doc.type === 'mtv' ? 'MTV son ödeme günü geçti' : `${info.label} süresi doldu`,
-        body:
-          doc.type === 'mtv'
-            ? `${vehicleName(doc.vehicleId)} · Ödemediysen gecikme zammı işliyor.`
-            : `${vehicleName(doc.vehicleId)} için ceza riskine karşı hemen yenile.`,
+        title: info.expiredTitle,
+        body: `${vehicleName(doc.vehicleId)} · ${info.expiredAdvice}`,
       });
     }
   }
 
-  // Tarihe bağlı bakım hatırlatmaları (yalnızca her türün en son kaydı)
-  const latest = new Map<string, (typeof data.maintenance)[number]>();
-  for (const r of data.maintenance) {
-    if (!r.nextDate) continue;
-    const key = `${r.vehicleId}:${r.category}`;
-    const prev = latest.get(key);
-    if (!prev || r.date > prev.date) latest.set(key, r);
-  }
-  for (const r of latest.values()) {
-    for (const days of [7, 0]) {
-      const date = at(addDays(r.nextDate!, -days), NOTIFY_HOUR);
-      if (date.getTime() <= now) continue;
-      out.push({
-        date,
-        title: days === 0 ? `${templateFor(r.category).label} zamanı geldi` : `${templateFor(r.category).label} için 1 hafta kaldı`,
-        body: `${vehicleName(r.vehicleId)} · Planlanan tarih ${formatDate(r.nextDate!)}.`,
-      });
-    }
-  }
-
-  // Km'ye bağlı bakımlar: kullanım modeli hedef km'ye ulaşılacak günü tahmin eder, bir hafta önceden uyarılır
+  // Bakım hatırlatmaları: her türün yalnızca en son kaydına göre (hedefi kaldırılan eski kayıt uyarmaz)
   for (const vehicle of data.vehicles) {
     const usage = usageModel(data, vehicle);
-    if (!usage?.reliable) continue;
     for (const d of maintenanceDue(data, vehicle, usage)) {
-      if (!d.predictedDate || d.lastRecord.nextKm === undefined) continue;
-      const date = at(addDays(d.predictedDate, -7), NOTIFY_HOUR);
-      if (date.getTime() <= now) continue;
-      out.push({
-        date,
-        title: `${d.title} yaklaşıyor`,
-        body: `${vehicleName(vehicle.id)} · Kullanımına göre ${formatNumber(d.lastRecord.nextKm)} km’ye tahminen ${formatDateLong(d.predictedDate)} civarı ulaşacaksın.`,
-      });
+      const { nextDate, nextKm } = d.lastRecord;
+      if (nextDate) {
+        for (const days of [7, 0]) {
+          const date = at(addDays(nextDate, -days), NOTIFY_HOUR);
+          if (date.getTime() <= now) continue;
+          out.push({
+            date,
+            title: days === 0 ? `${d.title} zamanı geldi` : `${d.title} için 1 hafta kaldı`,
+            body: `${vehicleName(vehicle.id)} · Planlanan tarih ${formatDate(nextDate)}.`,
+          });
+        }
+      }
+      // Km hedefi: kullanım modeli hedefe ulaşılacak günü tahmin eder, bir hafta önceden uyarılır
+      if (usage?.reliable && d.predictedDate && nextKm !== undefined) {
+        const date = at(addDays(d.predictedDate, -7), NOTIFY_HOUR);
+        if (date.getTime() <= now) continue;
+        out.push({
+          date,
+          title: `${d.title} yaklaşıyor`,
+          body: `${vehicleName(vehicle.id)} · Kullanımına göre ${formatNumber(nextKm)} km’ye tahminen ${formatDateLong(d.predictedDate)} civarı ulaşacaksın.`,
+        });
+      }
     }
   }
 
@@ -145,39 +124,48 @@ function plan(data: AppData): Planned[] {
 
 let lastSignature = '';
 let running: Promise<void> | null = null;
+let pending: AppData | null = null;
 
-/** Tüm hatırlatmaları verilerden yeniden kurar. Veri değişmediyse hiçbir şey yapmaz. */
-export async function syncNotifications(data: AppData): Promise<void> {
-  if (!supported) return;
+async function apply(data: AppData): Promise<void> {
   const planned = plan(data);
   const signature = JSON.stringify(planned.map((p) => [p.date.getTime(), p.title, p.body]));
   if (signature === lastSignature) return;
-  // Üst üste gelen çağrıları sıraya al
-  if (running) await running;
-  running = (async () => {
-    try {
-      const perm = await Notifications.getPermissionsAsync();
-      if (!perm.granted) return;
-      await ensureChannel();
-      await Notifications.cancelAllScheduledNotificationsAsync();
-      for (const p of planned) {
-        await Notifications.scheduleNotificationAsync({
-          content: { title: p.title, body: p.body, sound: true },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: p.date,
-            channelId: CHANNEL_ID,
-          },
-        });
-      }
-      lastSignature = signature;
-    } catch (e) {
-      console.warn('Bildirimler planlanamadı', e);
-    } finally {
-      running = null;
+  try {
+    const perm = await Notifications.getPermissionsAsync();
+    if (!perm.granted) return;
+    await ensureChannel();
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    for (const p of planned) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: p.title, body: p.body, sound: true },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: p.date,
+          channelId: CHANNEL_ID,
+        },
+      });
     }
+    lastSignature = signature;
+  } catch (e) {
+    console.warn('Bildirimler planlanamadı', e);
+  }
+}
+
+/** Tüm hatırlatmaları verilerden yeniden kurar. Veri değişmediyse hiçbir şey yapmaz. */
+export function syncNotifications(data: AppData): Promise<void> {
+  if (!supported) return Promise.resolve();
+  // Üst üste gelen çağrılar birleşir: yalnızca en son veri planlanır, bildirimler iki kez kurulmaz
+  pending = data;
+  if (running) return running;
+  running = (async () => {
+    while (pending) {
+      const next = pending;
+      pending = null;
+      await apply(next);
+    }
+    running = null;
   })();
-  await running;
+  return running;
 }
 
 export function resetNotificationSignature() {

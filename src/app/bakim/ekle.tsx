@@ -1,17 +1,18 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DateField } from '@/components/DateField';
 import { Button, Card, Chips, EmptyState, Field, FieldLabel, FormScreen, Icon } from '@/components/ui';
 import { currentKm } from '@/lib/analytics';
-import { formatDate, todayISO } from '@/lib/date';
-import { confirm } from '@/lib/dialog';
+import { addDays, formatDate, parseISODate, todayISO } from '@/lib/date';
+import { confirm, confirmKmJump } from '@/lib/dialog';
 import { formatNumber, parseNumber } from '@/lib/format';
-import { kindOf, suggestNextService, templateFor, templateForVehicle, templatesFor } from '@/lib/knowledge';
+import { kindOf, suggestNextService, templatesFor, vehicleTemplate } from '@/lib/knowledge';
 import { goBack } from '@/lib/nav';
 import { useStore } from '@/lib/store';
 import type { MaintenanceCategory } from '@/lib/types';
+import { MAX_KM, odometerError, suspiciousJumpFrom } from '@/lib/validation';
 import { colors, space } from '@/theme';
 
 export default function MaintenanceForm() {
@@ -24,10 +25,11 @@ export default function MaintenanceForm() {
 
   const kind = kindOf(vehicle);
   const allowed = vehicle ? templatesFor(vehicle.fuelType, kind).map((t) => t.category) : [];
-  const fromParam = params.category && allowed.includes(params.category) ? params.category : undefined;
+  // Asistandan gelen tür bu araçta yoksa (ör. motosiklette triger) kayıt arıza/onarım olarak açılır
+  const fromParam = params.category ? (allowed.includes(params.category) ? params.category : 'onarim') : undefined;
   const firstCategory: MaintenanceCategory = fromParam ?? (vehicle?.fuelType === 'elektrik' ? 'periyodik' : 'yag');
   const [category, setCategory] = useState<MaintenanceCategory>(existing?.category ?? firstCategory);
-  const [title, setTitle] = useState(existing?.title ?? params.title ?? templateFor(firstCategory).label);
+  const [title, setTitle] = useState(existing?.title ?? params.title ?? vehicleTemplate(firstCategory, vehicle).label);
   const [titleEdited, setTitleEdited] = useState(Boolean(existing || params.title));
   const [date, setDate] = useState(existing?.date ?? todayISO());
   const [km, setKm] = useState(existing ? String(existing.km) : vehicle ? String(currentKm(vehicle, data)) : '');
@@ -37,6 +39,8 @@ export default function MaintenanceForm() {
   // Sonraki bakım km'si: kullanıcı yazmadıkça önerilen değer gösterilir
   const [nextKmText, setNextKmText] = useState(existing?.nextKm ? String(existing.nextKm) : '');
   const [nextKmEdited, setNextKmEdited] = useState(Boolean(existing));
+  // Sonraki bakım tarihi: dokunulmadıkça önerilen tarih; null = tarih hatırlatması yok
+  const [nextDateEdited, setNextDateEdited] = useState<string | null | undefined>(existing ? (existing.nextDate ?? null) : undefined);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   if (!vehicle) {
@@ -47,22 +51,29 @@ export default function MaintenanceForm() {
     );
   }
 
-  const template = templateForVehicle(category, kind);
+  const template = vehicleTemplate(category, vehicle);
+  const templates = templatesFor(vehicle.fuelType, kind);
+  // Aracın yakıt tipi sonradan değiştiyse eski kaydın türü listede kalır
+  const options = templates.some((t) => t.category === category) ? templates : [...templates, template];
   const kmValue = parseNumber(km);
   const suggestion: { nextKm?: number; nextDate?: string } =
-    kmValue !== undefined ? suggestNextService(category, date, kmValue, kind) : {};
+    kmValue !== undefined ? suggestNextService(category, date, kmValue, kind, vehicle.fuelType) : {};
   const nextKmShown = nextKmEdited ? nextKmText : suggestion.nextKm ? String(suggestion.nextKm) : '';
+
+  // Akü ve lastikte tarih kendiliğinden eklenmez (kullanıcı isterse ekler); diğerlerinde km ile birlikte önerilir
+  const autoDate = category === 'aku' || category === 'lastik' ? undefined : suggestion.nextDate;
+  const nextDate = (nextDateEdited === undefined ? autoDate : nextDateEdited) ?? undefined;
 
   const chooseCategory = (c: MaintenanceCategory) => {
     setCategory(c);
-    if (!titleEdited) setTitle(templateFor(c).label);
+    if (!titleEdited) setTitle(vehicleTemplate(c, vehicle).label);
   };
 
-  const save = () => {
+  const save = async () => {
     const e: Record<string, string> = {};
     const costValue = parseNumber(cost);
     if (!title.trim()) e.title = 'Kısa bir açıklama yaz.';
-    if (kmValue === undefined || kmValue < 0 || kmValue > 2_000_000) e.km = 'İşlem yapıldığındaki km’yi gir.';
+    if (kmValue === undefined || kmValue < 0 || kmValue > MAX_KM) e.km = 'İşlem yapıldığındaki km’yi gir.';
     if (costValue === undefined || costValue < 0) e.cost = 'Tutarı gir (ücretsizse 0).';
     if (date > todayISO()) e.date = 'Gelecek tarihli kayıt eklenemez.';
     else if (date < `${vehicle.year - 1}-01-01`) e.date = `Tarih, aracın model yılından (${vehicle.year}) önce olamaz.`;
@@ -70,18 +81,15 @@ export default function MaintenanceForm() {
     if (nextKmShown.trim() && (nextKmValue === undefined || (kmValue !== undefined && nextKmValue <= kmValue)))
       e.nextKm = 'Sonraki bakım km’si şu anki km’den büyük olmalı.';
     if (kmValue !== undefined && !e.km) {
-      // Km zamanla geriye gidemez: yakıt ve bakım kayıtlarıyla tutarlı olmalı
-      const others = [
-        ...data.fuel.filter((r) => r.vehicleId === vehicle.id),
-        ...data.maintenance.filter((r) => r.vehicleId === vehicle.id && r.id !== existing?.id),
-      ];
-      const earlierHigher = others.find((r) => r.date < date && r.km > kmValue);
-      const laterLower = others.find((r) => r.date > date && r.km < kmValue);
-      if (earlierHigher) e.km = `${formatDate(earlierHigher.date)} tarihli kayıtta ${formatNumber(earlierHigher.km)} km var; km geriye gidemez.`;
-      else if (laterLower) e.km = `${formatDate(laterLower.date)} tarihli kayıtta ${formatNumber(laterLower.km)} km var; tarihi veya km’yi kontrol et.`;
+      const kmProblem = odometerError(data, vehicle, date, kmValue, existing?.id);
+      if (kmProblem) e.km = kmProblem;
     }
+    if (nextDate && nextDate <= date) e.nextDate = 'Sonraki bakım tarihi, işlem tarihinden sonra olmalı.';
     setErrors(e);
     if (Object.keys(e).length) return;
+
+    const lastKm = suspiciousJumpFrom(data, vehicle, date, kmValue!, existing?.id);
+    if (lastKm !== undefined && !(await confirmKmJump(lastKm, kmValue!))) return;
 
     saveMaintenance({
       id: existing?.id,
@@ -94,7 +102,7 @@ export default function MaintenanceForm() {
       workshop: workshop.trim() || undefined,
       note: note.trim() || undefined,
       nextKm: nextKmValue !== undefined ? Math.round(nextKmValue) : undefined,
-      nextDate: undefined,
+      nextDate,
     });
     goBack();
   };
@@ -113,7 +121,7 @@ export default function MaintenanceForm() {
 
       <FieldLabel>Ne yapıldı?</FieldLabel>
       <Chips
-        options={templatesFor(vehicle.fuelType, kind).map((t) => ({ value: t.category, label: t.label, icon: t.icon }))}
+        options={options.map((t) => ({ value: t.category, label: t.label, icon: t.icon }))}
         value={category}
         onChange={chooseCategory}
       />
@@ -159,10 +167,30 @@ export default function MaintenanceForm() {
         error={errors.nextKm}
         hint={
           suggestion.nextKm
-            ? `Önerilen: ${formatNumber(suggestion.nextKm)} km. Bu km’ye yaklaşınca Bakım sekmesinde uyarı görürsün; boş bırakırsan hatırlatma olmaz.`
-            : 'Bu km’ye yaklaşınca Bakım sekmesinde uyarı görürsün; boş bırakırsan hatırlatma olmaz.'
+            ? `Önerilen: ${formatNumber(suggestion.nextKm)} km. Bu km’ye yaklaşınca uyarılırsın; boş bırakırsan km uyarısı olmaz.`
+            : 'Bu km’ye yaklaşınca uyarılırsın; boş bırakırsan km uyarısı olmaz.'
         }
       />
+
+      {nextDate ? (
+        <View style={{ gap: space.sm }}>
+          <DateField
+            label="Sonraki bakım tarihi (isteğe bağlı)"
+            value={nextDate}
+            onChange={setNextDateEdited}
+            minimumDate={parseISODate(addDays(date, 1))}
+            hint="Km ve tarihten hangisi önce dolarsa o zaman uyarılırsın."
+          />
+          {errors.nextDate ? <Text style={st.error}>{errors.nextDate}</Text> : null}
+          <Pressable onPress={() => setNextDateEdited(null)} hitSlop={8} accessibilityRole="button">
+            <Text style={st.link}>Tarih hatırlatmasını kaldır</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable onPress={() => setNextDateEdited(suggestion.nextDate ?? addDays(date, 365))} hitSlop={8} accessibilityRole="button">
+          <Text style={st.link}>Tarih hatırlatması ekle{suggestion.nextDate ? ` (önerilen ${formatDate(suggestion.nextDate)})` : ''}</Text>
+        </Pressable>
+      )}
 
       {existing ? <Button title="Kaydı sil" variant="danger" icon="trash-outline" onPress={remove} style={{ marginTop: space.md }} /> : null}
     </FormScreen>
@@ -172,5 +200,6 @@ export default function MaintenanceForm() {
 const st = StyleSheet.create({
   tip: { flexDirection: 'row', gap: space.sm, backgroundColor: colors.infoSoft, padding: space.md, shadowOpacity: 0, elevation: 0 },
   tipText: { flex: 1, fontSize: 13, color: colors.text, lineHeight: 19 },
+  link: { color: colors.primary, fontWeight: '700', fontSize: 14 },
   error: { fontSize: 12, color: colors.danger, fontWeight: '600', marginTop: -6 },
 });

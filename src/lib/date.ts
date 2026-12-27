@@ -42,12 +42,14 @@ export function addYears(iso: string, years: number): string {
   return addMonths(iso, years * 12);
 }
 
+/** İki tarih arasındaki gün sayısı (`to` önceyse negatif). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((parseISODate(to).getTime() - parseISODate(from).getTime()) / 86400000);
+}
+
 /** Bugünden hedef tarihe kalan gün sayısı (geçmişse negatif). */
 export function daysUntil(iso: string): number {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const target = parseISODate(iso);
-  return Math.round((target.getTime() - today.getTime()) / 86400000);
+  return daysBetween(todayISO(), iso);
 }
 
 export function formatDate(iso: string): string {
@@ -75,7 +77,7 @@ export function relativeDays(iso: string): string {
   if (n === 0) return 'Bugün';
   if (n === 1) return 'Yarın';
   if (n > 0) return `${n} gün kaldı`;
-  if (n === -1) return 'Dün doldu';
+  if (n === -1) return 'Dün bitti';
   return `${-n} gün geçti`;
 }
 

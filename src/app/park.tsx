@@ -121,7 +121,11 @@ export default function ParkingScreen() {
   };
 
   const remove = async () => {
-    if (await confirm('Park yerini sil', 'Kayıtlı park konumu silinecek.')) clearParking(vehicle.id);
+    if (await confirm('Park yerini sil', 'Kayıtlı park konumu silinecek.')) {
+      clearParking(vehicle.id);
+      setNote('');
+      setDistance(undefined);
+    }
   };
 
   return (

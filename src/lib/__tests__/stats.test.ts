@@ -42,6 +42,16 @@ describe('medyan ve sağlam z-skoru', () => {
     expect(z.slice(0, 5).every((x) => Math.abs(x) < OUTLIER_Z)).toBe(true);
   });
 
+  it('diğer kayıtlar birebir aynıyken de hatalı kayıt yakalanır', () => {
+    const z = robustZScores([6.5, 6.5, 6.5, 14.6, 6.5, 6.5]);
+    expect(Math.abs(z[3])).toBeGreaterThan(OUTLIER_Z);
+  });
+
+  it('çok düzenli kayıtlarda küçük fark aykırı sayılmaz', () => {
+    const z = robustZScores([6.5, 6.51, 6.49, 6.5, 6.5, 6.7]);
+    expect(z.every((x) => Math.abs(x) < OUTLIER_Z)).toBe(true);
+  });
+
   it('tüm değerler aynıysa z-skoru 0', () => {
     expect(robustZScores([5, 5, 5])).toEqual([0, 0, 0]);
   });

@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
+import { formatNumber } from './format';
+
 /** Platformdan bağımsız onay penceresi (web'de Alert butonları çalışmaz). */
 export function confirm(title: string, message: string, okText = 'Sil', destructive = true): Promise<boolean> {
   if (Platform.OS === 'web') {
@@ -16,6 +18,11 @@ export function confirm(title: string, message: string, okText = 'Sil', destruct
       { cancelable: true, onDismiss: () => resolve(false) },
     );
   });
+}
+
+/** Olağan dışı km girişi için onay ister (ör. fazladan bir sıfır). */
+export function confirmKmJump(lastKm: number, km: number): Promise<boolean> {
+  return confirm('Kilometreyi kontrol et', `Son bilinen km ${formatNumber(lastKm)}, girdiğin ${formatNumber(km)}. Doğru mu?`, 'Evet, doğru', false);
 }
 
 export function notify(title: string, message?: string) {

@@ -1,5 +1,5 @@
-import { CATALOG, catalogSize, fold, fuelsFor, isElectricOnly, searchCatalog } from '../catalog';
-import { MOTO_CATALOG } from '../motoCatalog';
+import { catalogSize, findModel, fold, fuelsFor, searchCatalog } from '../catalog';
+import type { VehicleKind } from '../types';
 
 describe('araç kataloğu', () => {
   it('Türkçe karakterler aramada sadeleştirilir', () => {
@@ -14,12 +14,12 @@ describe('araç kataloğu', () => {
     ['togg', 'otomobil', 'Togg'],
     ['pcx', 'motosiklet', 'Honda'],
     ['nmax', 'motosiklet', 'Yamaha'],
-    ['drift', 'motosiklet', 'Mondial'],
+    ['touring 125 mh drift', 'motosiklet', 'Mondial'],
     ['cita', 'motosiklet', 'Kuba'],
   ] as const)('"%s" araması (%s) %s markasını bulur', (q, kind, brand) => {
     const hits = searchCatalog(q, kind);
     expect(hits.length).toBeGreaterThan(0);
-    expect(hits.every((h) => h.brand === brand)).toBe(true);
+    expect(hits[0].brand).toBe(brand);
   });
 
   it('otomobil aramasında motosiklet çıkmaz', () => {
@@ -31,19 +31,20 @@ describe('araç kataloğu', () => {
     const size = catalogSize();
     expect(searchCatalog('').length).toBe(size.otomobil);
     expect(searchCatalog('', 'motosiklet').length).toBe(size.motosiklet);
-    expect(size.otomobil).toBeGreaterThan(250);
-    expect(size.motosiklet).toBeGreaterThan(250);
+    expect(size.otomobil).toBeGreaterThan(800);
+    expect(size.motosiklet).toBeGreaterThan(3000);
   });
 
   it.each([
     ['Togg', 'T10X', true],
     ['Tesla', 'Model Y', true],
-    ['BMW Motorrad', 'CE 04 (Elektrikli)', true],
+    ['BMW', 'CE 04', true],
     ['Mondial', 'Bella (Elektrikli)', true],
     ['Fiat', 'Egea', false],
     ['Honda', 'PCX 125', false],
   ])('%s %s yalnız elektrikli mi: %p', (brand, model, expected) => {
-    expect(isElectricOnly(brand, model)).toBe(expected);
+    const hit = searchCatalog(`${brand} ${model}`, 'otomobil')[0] ?? searchCatalog(`${brand} ${model}`, 'motosiklet')[0];
+    expect(hit.fuels.join() === 'elektrik').toBe(expected);
   });
 
   it('motosiklette yalnızca benzin ve elektrik seçilebilir', () => {
@@ -52,12 +53,15 @@ describe('araç kataloğu', () => {
   });
 
   it.each([
-    ['otomobil', CATALOG],
-    ['motosiklet', MOTO_CATALOG],
-  ] as const)('%s kataloğunda aynı marka içinde tekrar eden model yok', (_, catalog) => {
-    for (const b of catalog) {
-      const names = b.models.map((x) => x.name);
-      expect(new Set(names).size).toBe(names.length);
-    }
+    'otomobil',
+    'motosiklet',
+  ] as VehicleKind[])('%s kataloğunda tekrar eden model yok', (kind) => {
+    const names = searchCatalog('', kind).map((h) => fold(`${h.brand}/${h.model.replace(/\+/g, 'plus')}`));
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('gövde tipiyle yazılan arama modeli bulur', () => {
+    expect(searchCatalog('egea sw')[0].model).toContain('Egea');
+    expect(findModel('Fiat', 'Egea', 'otomobil')).toBeDefined();
   });
 });

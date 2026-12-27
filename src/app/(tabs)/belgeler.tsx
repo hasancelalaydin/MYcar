@@ -8,7 +8,7 @@ import { VehicleSwitcher } from '@/components/VehicleSwitcher';
 import { daysUntil, formatDateLong, relativeDays } from '@/lib/date';
 import { notify } from '@/lib/dialog';
 import { formatMoney } from '@/lib/format';
-import { DOC_INFO, DOC_ORDER } from '@/lib/knowledge';
+import { DOC_INFO, docDescription, DOC_ORDER, kindOf } from '@/lib/knowledge';
 import { ensureNotificationPermission, resetNotificationSignature, syncNotifications } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
 import { colors, space, urgencyColor } from '@/theme';
@@ -100,7 +100,7 @@ export default function RemindersScreen() {
                   {doc.cost ? ` · ${formatMoney(doc.cost)}` : ''}
                 </Text>
               </View>
-              <Badge text={n < 0 ? (type === 'mtv' ? 'Günü geçti' : 'Süresi doldu') : relativeDays(doc.expiryDate)} fg={u.fg} bg={u.bg} />
+              <Badge text={n < 0 ? info.expiredBadge : relativeDays(doc.expiryDate)} fg={u.fg} bg={u.bg} />
             </Card>
           );
         });
@@ -113,7 +113,7 @@ export default function RemindersScreen() {
             <Icon name={DOC_INFO[t].icon} size={18} color={DOC_INFO[t].color} />
             <Text style={[st.muted, { flex: 1 }]}>
               <Text style={{ fontWeight: '700', color: colors.text }}>{DOC_INFO[t].label}: </Text>
-              {DOC_INFO[t].description}
+              {docDescription(t, kindOf(vehicle))}
             </Text>
           </View>
         ))}

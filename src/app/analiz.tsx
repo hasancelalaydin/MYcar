@@ -3,13 +3,13 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BarChart } from '@/components/BarChart';
+import { MonthlySpend } from '@/components/MonthlySpend';
 import { Card, EmptyState, FormScreen, Icon, IconCircle, SectionTitle, Stat } from '@/components/ui';
 import { VehicleSwitcher } from '@/components/VehicleSwitcher';
 import { predictedText } from '@/lib/ai/usage';
-import { analyze, maintenanceDue, type Insight } from '@/lib/analytics';
-import { MONTHS_SHORT } from '@/lib/date';
+import { analyze, kmLeftText, maintenanceDue, monthlySpend, type Insight } from '@/lib/analytics';
 import { formatMoney, formatNumber } from '@/lib/format';
-import { FUEL_UNIT } from '@/lib/knowledge';
+import { energyWords, FUEL_UNIT } from '@/lib/knowledge';
 import { useStore } from '@/lib/store';
 import { colors, space } from '@/theme';
 
@@ -37,6 +37,7 @@ export default function AnalysisScreen() {
   }
 
   const unit = FUEL_UNIT[vehicle.fuelType];
+  const words = energyWords(vehicle.fuelType);
   const usage = summary.usage;
   return (
     <FormScreen>
@@ -53,8 +54,8 @@ export default function AnalysisScreen() {
 
       <Card style={{ gap: space.lg }}>
         <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Stat label="Aylık ortalama" value={formatMoney(summary.monthlyAvg)} sub="yakıt + bakım" />
-          <Stat label="Km başı maliyet" value={summary.costPerKm ? `${formatNumber(summary.costPerKm, 2)} ₺` : '—'} sub="son 12 ay" />
+          <Stat label="Aylık ortalama" value={formatMoney(summary.monthlyAvg)} sub={`${words.lower} + bakım`} />
+          <Stat label="Km başı maliyet" value={summary.costPerKm ? `${formatNumber(summary.costPerKm, 2)} ₺` : '—'} sub={`yalnızca ${words.lower}`} />
         </View>
         <View style={{ flexDirection: 'row', gap: space.md }}>
           <Stat label="Ort. tüketim" value={summary.avgPer100 ? `${formatNumber(summary.avgPer100, 1)} ${unit}` : '—'} sub="100 km’de" />
@@ -79,14 +80,14 @@ export default function AnalysisScreen() {
                 </Text>
               </>
             ) : (
-              <Text style={st.muted}>Öğrenmek için en az bir hafta arayla iki kayıt (yakıt veya bakım) gerekli.</Text>
+              <Text style={st.muted}>Öğrenmek için en az bir hafta arayla iki kayıt ({words.lower} veya bakım) gerekli.</Text>
             )}
           </View>
         </View>
         <View style={st.aiRow}>
           <IconCircle name="wallet" color="#7C3AED" bg="#F3E8FF" size={36} />
           <View style={{ flex: 1 }}>
-            <Text style={st.title}>Gelecek ay yakıt</Text>
+            <Text style={st.title}>Gelecek ay {words.lower}</Text>
             {summary.forecastNextMonth ? (
               <>
                 <Text style={st.body}>≈ {formatMoney(summary.forecastNextMonth)}</Text>
@@ -97,7 +98,7 @@ export default function AnalysisScreen() {
                 </Text>
               </>
             ) : (
-              <Text style={st.muted}>Tahmin için birkaç yakıt kaydı daha gerekli.</Text>
+              <Text style={st.muted}>Tahmin için birkaç {words.lower} kaydı daha gerekli.</Text>
             )}
           </View>
         </View>
@@ -109,7 +110,7 @@ export default function AnalysisScreen() {
               {predicted.map((d) => (
                 <Text key={d.category} style={st.body}>
                   {d.title}: <Text style={st.strong}>{predictedText(d.predictedDate!)}</Text>
-                  {d.kmLeft !== undefined ? <Text style={st.small}> · {formatNumber(d.kmLeft)} km kaldı</Text> : null}
+                  {d.kmLeft !== undefined ? <Text style={st.small}> · {kmLeftText(d.kmLeft)}</Text> : null}
                 </Text>
               ))}
             </View>
@@ -121,24 +122,24 @@ export default function AnalysisScreen() {
             <View style={{ flex: 1 }}>
               <Text style={st.title}>Anomali tespiti</Text>
               <Text style={st.muted}>
-                {summary.outliers.length} yakıt kaydında olağan dışı tüketim bulundu; bu kayıtlar ortalamaya katılmadı.
+                {summary.outliers.length} {words.lower} kaydında olağan dışı tüketim bulundu; bu kayıtlar ortalamaya katılmadı.
               </Text>
             </View>
           </View>
         ) : null}
       </Card>
 
-      <SectionTitle>Son 6 ay harcama</SectionTitle>
+      <SectionTitle>Aylık harcama</SectionTitle>
       <Card>
-        <BarChart
-          data={summary.months.map((m) => ({ label: MONTHS_SHORT[Number(m.key.slice(5, 7)) - 1], values: [m.fuel, m.maintenance] }))}
+        <MonthlySpend
+          months={monthlySpend(data, vehicle.id, 12).map((m) => ({ key: m.key, values: [m.fuel, m.maintenance] }))}
           series={[
-            { label: 'Yakıt', color: colors.warning },
+            { label: words.noun, color: colors.warning },
             { label: 'Bakım / onarım', color: colors.primary },
           ]}
         />
         <View style={st.totals}>
-          <Text style={st.muted}>Son 12 ay yakıt: <Text style={st.strong}>{formatMoney(summary.totalFuel12m)}</Text></Text>
+          <Text style={st.muted}>Son 12 ay {words.lower}: <Text style={st.strong}>{formatMoney(summary.totalFuel12m)}</Text></Text>
           <Text style={st.muted}>Bakım: <Text style={st.strong}>{formatMoney(summary.totalMaintenance12m)}</Text></Text>
         </View>
       </Card>

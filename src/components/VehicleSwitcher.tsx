@@ -12,7 +12,7 @@ export function VehicleSwitcher() {
       scroll
       value={activeVehicle?.id}
       onChange={setActiveVehicle}
-      options={data.vehicles.map((v) => ({ value: v.id, label: `${v.brand} ${v.model}`, icon: vehicleIcon(v) }))}
+      options={data.vehicles.map((v) => ({ value: v.id, label: `${v.brand} ${v.model}`, icon: vehicleIcon(v), image: v.photoUri }))}
     />
   );
 }

@@ -12,6 +12,13 @@ export type FaultClass = {
   category: MaintenanceCategory;
   urgency: Urgency;
   advice: string;
+  /** Otomobilde / elektrikli araçta / motosiklette farklı gösterilen ad ve öneri */
+  car?: { label?: string; advice: string };
+  electric?: { label?: string; advice: string };
+  motorcycle?: { label?: string; advice: string };
+  electricMotorcycle?: { label?: string; advice: string };
+  /** Yalnızca elektrikli araçlarda bulunan sistem */
+  electricOnly?: boolean;
   examples: string[];
 };
 
@@ -27,6 +34,9 @@ export const FAULTS: FaultClass[] = [
     label: 'Fren sistemi (balata / disk)',
     category: 'fren',
     urgency: 'acil',
+    motorcycle: {
+      advice: 'Fren sesi, titreme veya kolda ve pedalda boşluk balata, disk ya da hidrolik sorunudur. Motosiklette fren hayati önem taşır; sürmeden önce kontrol ettir.',
+    },
     advice:
       'Frenlerde ses, titreme veya pedalda boşluk genellikle balata ya da disk aşınmasıdır. Güvenliğin için en kısa sürede kontrol ettir.',
     examples: [
@@ -63,6 +73,12 @@ export const FAULTS: FaultClass[] = [
       'fren pedalı çok sertleşti',
       'balata değişmesi lazım sanırım',
       'frenlerden ses geliyor',
+      'frene geç cevap veriyor',
+      'balata bitti metal sesi geliyor',
+      'dururken tekerlekten gıcırtı geliyor',
+      'el freni tutmuyor araç kayıyor',
+      'fren pedalı dibe iniyor',
+      'cırt diye fren sesi çıkıyor',
     ],
   },
   {
@@ -72,6 +88,11 @@ export const FAULTS: FaultClass[] = [
     urgency: 'yakin',
     advice:
       'Akü ömrü ortalama 3–5 yıldır; soğukta zor çalışma ilk belirtidir. Akü ve şarj dinamosunu ölçtür, gerekirse aküyü değiştir.',
+    electric: {
+      label: '12V akü',
+      advice:
+        'Elektrikli araçta kapılar, ekran ve sistemler 12V yardımcı aküyle açılır; bitince araç hiç tepki vermez. 12V aküyü ölçtür, turuncu yüksek gerilim kablolarına dokunma.',
+    },
     examples: [
       'akü bitmiş takviye yaptım',
       'takviye kablosuyla çalıştırdım',
@@ -99,6 +120,16 @@ export const FAULTS: FaultClass[] = [
       'akü sık sık boşalıyor',
       'akü zayıfladı',
       'aküyü değiştirmem gerekiyor mu',
+      'marşa basınca sadece tık sesi geliyor',
+      'kontağı çevirince hiçbir şey olmuyor',
+      'farı açık unuttum araç çalışmadı',
+      'akü kablosu gevşemiş',
+      'akü değişti ama yine bitiyor',
+      'marş motoru dönmüyor',
+      'komşunun aküsüyle takviye yaptık',
+      'kışın sabah marş almıyor',
+      'bir haftadır yatıyordu çalışmadı',
+      'akü voltajı düşük çıktı',
     ],
   },
   {
@@ -129,10 +160,14 @@ export const FAULTS: FaultClass[] = [
       'park yerinde yağ lekesi var',
       'motordan yanık yağ kokusu geliyor',
       'yağ çubuğunda seviye düşük',
-      'motor yağ yakıyor',
       'karter contasından yağ sızıyor',
       'yağ değişimi gecikti motor sesi arttı',
       'sürekli motor yağı ekliyorum',
+      'yağ göstergesi kırmızı yanıyor',
+      'bin kilometrede yağ eksiltiyor',
+      'yerde yağ birikintisi oluştu',
+      'egzozdan mavimsi duman geliyor',
+      'motor altı yağ içinde',
     ],
   },
   {
@@ -142,6 +177,11 @@ export const FAULTS: FaultClass[] = [
     urgency: 'acil',
     advice:
       'Hararet göstergesi yükseliyorsa güvenli yerde dur; motor soğumadan radyatör kapağını açma. Antifriz seviyesi, termostat ve fan kontrol edilmeli.',
+    electric: {
+      label: 'Batarya / motor soğutma sistemi',
+      advice: 'Elektrikli araçta batarya ve motor soğutma sıvısıyla soğutulur. Sıcaklık uyarısı varsa güvenli yerde dur, şarja takma ve yetkili servise danış.',
+    },
+    motorcycle: { advice: 'Hararet yükseliyorsa güvenli yerde dur; motor soğumadan radyatör kapağını açma. Soğutma sıvısını, fanı ve hava soğutmalı motorda yağ seviyesini kontrol ettir.' },
     examples: [
       'motor suyu kaynıyor',
       'radyatör kaynattı',
@@ -166,7 +206,13 @@ export const FAULTS: FaultClass[] = [
       'hararet lambası yandı',
       'hararet ışığı yanıyor',
       'sıcaklık ışığı yandı',
-      'motor suyu kaynıyor',
+      'ibre kırmızıya dayandı',
+      'hararet ibresi kırmızı bölgede',
+      'kaputun altından buhar tütüyor',
+      'genleşme kabında su azalıyor',
+      'su hortumu patladı',
+      'yokuş çıkarken motor ısınıyor',
+      'yerde renkli antifriz sıvısı var',
     ],
   },
   {
@@ -176,6 +222,10 @@ export const FAULTS: FaultClass[] = [
     urgency: 'yakin',
     advice:
       'Yüksek hızda titreme genelde balans, bir yana çekme ise rot ayarı sorunudur. Lastik basıncını ve diş derinliğini (en az 1,6 mm) kontrol ettir.',
+    motorcycle: {
+      label: 'Lastik / balans',
+      advice: 'Motosiklette düşük basınç ve aşınmış lastik yol tutuşunu ciddi biçimde azaltır. Basıncı soğukken ölç, balansı ve diş derinliğini kontrol ettir.',
+    },
     examples: [
       'araç sağa çekiyor',
       'araç sola çekiyor',
@@ -203,6 +253,12 @@ export const FAULTS: FaultClass[] = [
       'lastik patladı',
       'araç yolda kayıyor yol tutmuyor',
       'ıslak zeminde lastikler kayıyor',
+      'araç kendi kendine sola gidiyor',
+      'yüksek hızda direksiyon sallanıyor',
+      'hızlanınca titreme başlıyor',
+      'tekerin havası bir gecede iniyor',
+      'lastik iç taraftan aşınmış',
+      'direksiyonu bırakınca şeritten çıkıyor',
     ],
   },
   {
@@ -212,6 +268,7 @@ export const FAULTS: FaultClass[] = [
     urgency: 'yakin',
     advice:
       'Tümseklerde vuruntu ve aşırı yaylanma amortisör, salıncak burcu veya rotil aşınmasına işaret eder. Ön düzen kontrolü yaptır.',
+    motorcycle: { advice: 'Ön çatal (keçe, yağ) veya arka amortisör aşınması sallanma ve yağ sızıntısı yapar; yol tutuşu için kontrol ettir.' },
     examples: [
       'bozuk yolda araç çok sarsılıyor',
       'parke yolda her şey takırdıyor',
@@ -242,6 +299,10 @@ export const FAULTS: FaultClass[] = [
       'salıncaktan ses geliyor',
       'kasisten geçince ses yapıyor',
       'çukurlarda sert vuruyor',
+      'tümsekten geçince alttan demir sesi geliyor',
+      'arka taraf çökmüş duruyor',
+      'araç kasisten sonra zıplıyor',
+      'virajda araç yana yatıyor',
     ],
   },
   {
@@ -278,15 +339,19 @@ export const FAULTS: FaultClass[] = [
       'motor ışığı yanıp sönüyor',
       'hızlanırken güç kaybı var',
       'gaza basınca motor boğuluyor',
-      'araç çekişten düştü',
-      'motor sarsıntılı çalışıyor',
       'check engine ışığı yandı',
       'ilk çalıştırmada tekliyor',
       'gaz pedalına geç tepki veriyor',
-      'motor stop ediyor',
       'devir düzensiz inip çıkıyor',
       'bujiler eskidi değişmesi gerekiyor',
       'bobin arızası var',
+      'trafikte beklerken motor stop etti',
+      'motor yolda kendi kendine kapandı',
+      'motor üç silindir çalışıyor',
+      'devir kendiliğinden yükselip alçalıyor',
+      'sarı motor ikazı yandı',
+      'yokuşta motor çekmiyor',
+      'turbo ses yapıyor çekiş yok',
     ],
   },
   {
@@ -294,6 +359,17 @@ export const FAULTS: FaultClass[] = [
     label: 'Debriyaj / şanzıman / zincir',
     category: 'onarim',
     urgency: 'yakin',
+    car: {
+      label: 'Debriyaj / şanzıman',
+      advice: 'Vites geçirmekte zorlanma, debriyaj kaçırma ve yanık kokusu debriyaj seti ya da şanzıman yağı sorunudur. Hasar büyümeden kontrol ettir.',
+    },
+    motorcycle: {
+      advice: 'Zincir gevşekliği, dişli aşınması veya scooterda varyatör kayışı ses ve çekiş kaybı yapar; vites zorlanıyorsa debriyajı kontrol ettir. Zincir gerginliğini ve yağlamasını aksatma.',
+    },
+    electricMotorcycle: {
+      label: 'Zincir / kayış',
+      advice: 'Elektrikli motosiklette debriyaj ve şanzıman yoktur; ses ve sarsıntı aktarma zinciri ya da kayışından gelir. Gerginliğini ve aşınmasını kontrol ettir.',
+    },
     advice:
       'Vites geçirmekte zorlanma, debriyaj kaçırma ve yanık kokusu debriyaj seti ya da şanzıman yağı sorunudur. Motosiklette zincir gevşekliği, dişli aşınması veya scooter varyatör kayışı da benzer ses ve çekiş kaybı yapar. Hasar büyümeden kontrol ettir.',
     examples: [
@@ -313,11 +389,8 @@ export const FAULTS: FaultClass[] = [
       'debriyaj pedalı sertleşti',
       'yanık balata kokusu geliyor',
       'otomatik vites vuruntulu geçiyor',
-      'vites boşa düşüyor',
       'debriyaj çok yukarıdan tutuyor',
       'geri vites girmiyor',
-      'şanzımandan uğultu geliyor',
-      'vites kolu titriyor',
       'kalkışta araç silkeliyor',
       'motorun zinciri ses yapıyor',
       'zincir gevşedi dişliden atıyor',
@@ -325,6 +398,12 @@ export const FAULTS: FaultClass[] = [
       'scooter varyatörden ses geliyor',
       'varyatör kayışı kalkışta kaydırıyor',
       'arka dişli aşınmış zincir sarkıyor',
+      'devir artıyor ama araç hızlanmıyor',
+      'birinci vitese zor giriyor',
+      'vitesten kendi kendine atıyor',
+      'd konumuna alınca araç silkeliyor',
+      'debriyajı bırakırken araç titriyor',
+      'şanzıman yağı kaçırıyor',
     ],
   },
   {
@@ -362,6 +441,10 @@ export const FAULTS: FaultClass[] = [
       'polen filtresi koku yapıyor',
       'klimayı açınca motor zorlanıyor',
       'üfleme düğmesi çalışmıyor',
+      'klima sıcak hava üflüyor',
+      'havalandırmadan küf kokusu geliyor',
+      'ön camın buğusu açılmıyor',
+      'üfleme ızgaralarından hava gelmiyor',
     ],
   },
   {
@@ -369,6 +452,10 @@ export const FAULTS: FaultClass[] = [
     label: 'Egzoz / emisyon (DPF, katalitik)',
     category: 'onarim',
     urgency: 'normal',
+    motorcycle: {
+      label: 'Egzoz sistemi',
+      advice: 'Egzozdan gelen yüksek ses delik, gevşek bağlantı ya da conta sorununa, siyah duman zengin yakıt karışımına işaret eder. Sürerse servise git.',
+    },
     advice:
       'Siyah duman ve DPF uyarısı partikül filtresi tıkanmasına, egzozdan gelen yüksek ses delik ya da conta sorununa işaret eder. Uyarı sürerse servise git.',
     examples: [
@@ -392,13 +479,16 @@ export const FAULTS: FaultClass[] = [
       'dpf ışığı yanıyor',
       'partikül filtresi uyarısı veriyor',
       'egzozdan beyaz duman geliyor',
-      'egzoz kokusu içeri giriyor',
       'katalitik konvertör arızası',
       'egzoz borusu alttan vuruyor',
       'egzozdan patlama sesi geliyor',
       'muayenede egzoz emisyonu yüksek çıktı',
       'araç is yapıyor',
       'egzozdan çürük yumurta kokusu geliyor',
+      'egzoz traktör gibi bağırıyor',
+      'egzozdan is çıkıyor',
+      'muayenede emisyondan kaldı',
+      'susturucu düştü yere sürtüyor',
     ],
   },
   {
@@ -406,6 +496,9 @@ export const FAULTS: FaultClass[] = [
     label: 'Elektrik donanımı (sigorta, ampul)',
     category: 'onarim',
     urgency: 'normal',
+    motorcycle: {
+      advice: 'Far, sinyal, korna veya göstergenin çalışmaması çoğu zaman sigorta, ampul ya da nem almış soket sorunudur. Sigortayı kontrol et; sürerse servise göster.',
+    },
     advice:
       'Tek bir donanımın çalışmaması çoğu zaman sigorta, ampul veya bağlantı sorunudur. Sigorta kutusunu kontrol et; sorun sürerse oto elektrikçiye göster.',
     examples: [
@@ -428,7 +521,6 @@ export const FAULTS: FaultClass[] = [
       'radyo kendi kendine kapanıyor',
       'gösterge paneli yanmıyor',
       'merkezi kilit çalışmıyor',
-      'silecekler çalışmıyor',
       'stop lambası yanmıyor',
       'korna çalmıyor',
       'tavan lambası sönmüyor',
@@ -436,6 +528,12 @@ export const FAULTS: FaultClass[] = [
       'elektrikli ayna ayarı çalışmıyor',
       'cam düğmesi bozuldu',
       'sigorta attı',
+      'kumanda kapıları açmıyor',
+      'kapılar uzaktan kilitlenmiyor',
+      'cam yarıda kaldı kapanmıyor',
+      'farın biri yanmıyor',
+      'geri vites lambası çalışmıyor',
+      'gösterge ekranı kararıyor',
     ],
   },
   {
@@ -457,7 +555,6 @@ export const FAULTS: FaultClass[] = [
       'yakıt ekonomisi düştü',
       'lpg ye geçmiyor',
       'yakıt tüketimi çok arttı',
-      'benzin kokusu geliyor',
       'araç çok yakıyor',
       'depo çok çabuk bitiyor',
       'mazot kokusu var',
@@ -468,6 +565,10 @@ export const FAULTS: FaultClass[] = [
       'yakıt pompası ses yapıyor',
       'depoyu doldurunca benzin kokuyor',
       'lpg sisteminde gaz kokusu var',
+      'eskisinden çok yakıt yakıyor',
+      'şehir içinde litre olarak fazla yakıyor',
+      'bir depoyla eskisi kadar gitmiyor',
+      'aracın içi benzin kokuyor',
     ],
   },
   {
@@ -477,6 +578,10 @@ export const FAULTS: FaultClass[] = [
     urgency: 'yakin',
     advice:
       'Direksiyonun ağırlaşması hidrolik yağı eksikliği ya da elektrikli direksiyon arızası olabilir; çevirirken gelen ses rot başı veya aks körüğünden gelir.',
+    motorcycle: {
+      label: 'Gidon / furş rulmanı',
+      advice: 'Gidonda titreme, sertlik veya boşluk genelde furş (boğaz) rulmanı, lastik basıncı ya da balans kaynaklıdır. Yüksek hızda titriyorsa yavaşla ve kontrol ettir.',
+    },
     examples: [
       'direksiyon ağırlaştı',
       'direksiyon sertleşti',
@@ -499,6 +604,12 @@ export const FAULTS: FaultClass[] = [
       'dönüşlerde aks sesi geliyor',
       'düşük hızda direksiyon zor dönüyor',
       'direksiyonda vuruntu hissediliyor',
+      'direksiyonu sonuna kadar kırınca ses geliyor',
+      'direksiyon kilitlenmiş gibi dönmüyor',
+      'park ederken direksiyonu zor çeviriyorum',
+      'gidon titriyor',
+      'gidon sert dönüyor',
+      'gidonda boşluk var',
     ],
   },
   {
@@ -535,6 +646,38 @@ export const FAULTS: FaultClass[] = [
       'gaza basınca ötme sesi artıyor',
       'triger zinciri ses yapıyor',
       'yağmurda kayış kayıyor ses yapıyor',
+      'kayışta çatlak var',
+      'kaputtan kuş sesi gibi ses geliyor',
+      'triger değişim kilometresi geldi',
+    ],
+  },
+  {
+    id: 'batarya',
+    label: 'Batarya / şarj sistemi',
+    category: 'onarim',
+    urgency: 'yakin',
+    electricOnly: true,
+    advice:
+      'Önce başka bir istasyon veya kabloyla dene; soğukta menzilin %20–30 düşmesi normaldir. Uyarı sürerse ya da menzil hızla azalırsa batarya sağlığını yetkili serviste ölçtür.',
+    examples: [
+      'araç şarj olmuyor',
+      'şarj kablosunu takınca hata veriyor',
+      'şarj yarıda kesiliyor',
+      'şarj çok yavaş doluyor',
+      'şarj soketi kilitlendi çıkmıyor',
+      'hızlı şarj istasyonunda başlamıyor',
+      'menzil çok düştü',
+      'menzil hızla azalıyor',
+      'batarya uyarısı yandı',
+      'batarya çabuk bitiyor',
+      'batarya yüzdesi birden düştü',
+      'yüksek gerilim sistemi uyarısı verdi',
+      'güç sınırlandı kaplumbağa ışığı yandı',
+      'rejeneratif frenleme devre dışı kaldı',
+      'evde şarj ederken sigorta atıyor',
+      'tam şarjda eskisi kadar gitmiyor',
+      'gaza basınca güç gelmiyor',
+      'araç çekmiyor güç düştü',
     ],
   },
 ];
@@ -545,3 +688,6 @@ export function faultById(id: string): FaultClass | undefined {
 
 /** Elektrikli araçta bulunmayan sistemler */
 export const NOT_IN_EV = new Set(['yag', 'kayis', 'atesleme', 'egzoz', 'yakit', 'sanziman']);
+
+/** Motosiklette bulunmayan sistemler */
+export const NOT_IN_MOTORCYCLE = new Set(['klima', 'kayis']);

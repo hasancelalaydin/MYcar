@@ -12,6 +12,8 @@ const STOPWORDS = new Set([
   'ariza', 'arizasi', 'arizali', 'arizalandi', 'olabilir', 'bisey', 'birsey', 'sey',
   // Uyarı ışığı sözcükleri her sistemde geçer; hangi sistem olduğunu yanındaki sözcük söyler (ABS ışığı, yağ lambası)
   'isigi', 'isik', 'isiklari', 'lamba', 'lambasi', 'lambalari', 'uyari', 'uyarisi',
+  'etti', 'ettim', 'ediyor', 'ettik',
+  'ikaz', 'ikazi', 'simge', 'simgesi', 'isaret', 'isareti',
 ]);
 
 /** Türkçe karakterleri sadeleştirir, küçük harfe çevirir ve noktalamayı atar. */

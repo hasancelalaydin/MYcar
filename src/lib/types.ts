@@ -14,6 +14,8 @@ export type Vehicle = {
   plate: string;
   km: number;
   fuelType: FuelType;
+  /** Araçlarım ve ana sayfada gösterilen profil fotoğrafı */
+  photoUri?: string;
   createdAt: string;
 };
 
@@ -67,7 +69,8 @@ export type FuelRecord = {
   liters: number;
   pricePerLiter: number;
   total: number;
-  fullTank: boolean;
+  /** Formda artık sorulmaz; eski kayıtlarda korunur. */
+  fullTank?: boolean;
   station?: string;
   receiptUri?: string;
 };
@@ -90,6 +93,8 @@ export type FuelPrices = {
   source?: 'manuel' | 'yakit-kaydi' | 'api';
   /** LPG fiyatının alındığı son yakıt kaydının tarihi */
   lpgDate?: string;
+  /** LPG fiyatı ayarlardan elle girildiyse true (alımdan geldiyse yok) */
+  lpgManual?: boolean;
 };
 
 export type Settings = {

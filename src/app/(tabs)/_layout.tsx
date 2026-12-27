@@ -4,6 +4,8 @@ import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { energyWords } from '@/lib/knowledge';
+import { useStore } from '@/lib/store';
 import { colors } from '@/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -16,6 +18,8 @@ function tabIcon(name: IconName, active: IconName) {
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const { activeVehicle } = useStore();
+  const electric = activeVehicle?.fuelType === 'elektrik';
   return (
     <Tabs
       screenOptions={{
@@ -33,7 +37,13 @@ export default function TabLayout() {
       }}>
       <Tabs.Screen name="index" options={{ title: 'Ana Sayfa', tabBarIcon: tabIcon('home-outline', 'home') }} />
       <Tabs.Screen name="bakim" options={{ title: 'Bakım', tabBarIcon: tabIcon('construct-outline', 'construct') }} />
-      <Tabs.Screen name="yakit" options={{ title: 'Yakıt', tabBarIcon: tabIcon('water-outline', 'water') }} />
+      <Tabs.Screen
+        name="yakit"
+        options={{
+          title: energyWords(activeVehicle?.fuelType ?? 'benzin').noun,
+          tabBarIcon: electric ? tabIcon('flash-outline', 'flash') : tabIcon('water-outline', 'water'),
+        }}
+      />
       <Tabs.Screen name="belgeler" options={{ title: 'Hatırlatıcı', tabBarIcon: tabIcon('notifications-outline', 'notifications') }} />
       <Tabs.Screen name="araclarim" options={{ title: 'Araçlarım', tabBarIcon: tabIcon('car-sport-outline', 'car-sport') }} />
     </Tabs>

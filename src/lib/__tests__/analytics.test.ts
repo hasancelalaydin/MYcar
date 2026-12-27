@@ -159,8 +159,8 @@ describe('akıllı analiz önerileri', () => {
     expect(titles(data)).toContain('Arıza masrafların yüksek');
   });
 
-  it('km başı maliyet son 12 ayın km aralığından hesaplanır', () => {
+  it('km başı maliyete ilk depo katılmaz (o yakıt kayıttan önceki yolda harcandı)', () => {
     const data = makeData({ fuel: [fuel(10000, 40, daysAgo(60), 'v1', 50), fuel(11000, 50, daysAgo(10), 'v1', 50)] });
-    expect(analyze(data, makeVehicle()).costPerKm).toBeCloseTo(4500 / 1000);
+    expect(analyze(data, makeVehicle()).costPerKm).toBeCloseTo(2500 / 1000);
   });
 });

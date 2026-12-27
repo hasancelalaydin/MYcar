@@ -2,11 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { deleteStoredImage } from './files';
+import { DEFAULT_DATA, migrate } from './data';
+import { notify } from './dialog';
+import { deleteStoredImage, relocateImage } from './files';
 import { fetchFuelPrices, REFRESH_MS } from './fuelPrices';
 import { uid } from './format';
 import { priceKeyFor } from './knowledge';
-import { DEFAULT_PROVINCE, type LivePrices } from './opet';
+import type { LivePrices } from './opet';
 import { syncNotifications } from './notifications';
 import type {
   AppData,
@@ -20,35 +22,6 @@ import type {
 } from './types';
 
 const STORAGE_KEY = 'mycar/data/v1';
-
-export const DEFAULT_DATA: AppData = {
-  version: 1,
-  vehicles: [],
-  docs: [],
-  maintenance: [],
-  fuel: [],
-  parking: [],
-  settings: {
-    userName: '',
-    notifyDaysBefore: [30, 7, 3, 1],
-    fuelProvince: DEFAULT_PROVINCE,
-    fuelPrices: {},
-  },
-};
-
-function migrate(raw: unknown): AppData {
-  if (!raw || typeof raw !== 'object') return DEFAULT_DATA;
-  const r = raw as Partial<AppData>;
-  return {
-    version: 1,
-    vehicles: Array.isArray(r.vehicles) ? r.vehicles : [],
-    docs: Array.isArray(r.docs) ? r.docs : [],
-    maintenance: Array.isArray(r.maintenance) ? r.maintenance : [],
-    fuel: Array.isArray(r.fuel) ? r.fuel : [],
-    parking: Array.isArray(r.parking) ? r.parking : [],
-    settings: { ...DEFAULT_DATA.settings, ...(r.settings ?? {}) },
-  };
-}
 
 type Store = {
   ready: boolean;
@@ -72,6 +45,16 @@ type Store = {
   resetAll(): Promise<void>;
 };
 
+/** Uygulama güncellenince telefonda klasör yolu değişebilir; kayıtlı görsel adresleri güncel klasöre taşınır. */
+function relocateImages(d: AppData): AppData {
+  return {
+    ...d,
+    vehicles: d.vehicles.map((v) => (v.photoUri ? { ...v, photoUri: relocateImage(v.photoUri) } : v)),
+    fuel: d.fuel.map((r) => (r.receiptUri ? { ...r, receiptUri: relocateImage(r.receiptUri) } : r)),
+    parking: d.parking.map((x) => (x.photoUri ? { ...x, photoUri: relocateImage(x.photoUri) } : x)),
+  };
+}
+
 const Ctx = createContext<Store | null>(null);
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
@@ -82,37 +65,38 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
   return copy;
 }
 
-/** Yeni bir kayıt aracın km'sinden yüksekse araç km'sini günceller. */
-function bumpKm(vehicles: Vehicle[], vehicleId: string, km: number): Vehicle[] {
-  return vehicles.map((v) => (v.id === vehicleId && km > v.km ? { ...v, km } : v));
-}
-
-/**
- * Bir kaydın km'si değiştirilince ya da kayıt silinince: aracın km'si o kayıttan geldiyse
- * (yanlış yazılmış km gibi) kalan kayıtlardaki en yüksek km'ye geri çekilir.
- */
-function settleKm(d: AppData, vehicleId: string, oldKm: number | undefined): Vehicle[] {
-  if (oldKm === undefined) return d.vehicles;
-  return d.vehicles.map((v) => {
-    if (v.id !== vehicleId || v.km !== oldKm) return v;
-    const kms = [...d.fuel, ...d.maintenance].filter((r) => r.vehicleId === vehicleId).map((r) => r.km);
-    const max = kms.length ? Math.max(...kms) : v.km;
-    return max < v.km ? { ...v, km: max } : v;
-  });
-}
-
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(DEFAULT_DATA);
   const [ready, setReady] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Henüz diske yazılmamış son veri */
+  const unsaved = useRef<AppData | null>(null);
+  /** Veriler okunamadıysa boş veri, kayıtlı verinin üzerine yazılmasın */
+  const canWrite = useRef(true);
+
+  const flush = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const next = unsaved.current;
+    unsaved.current = null;
+    if (!next || !canWrite.current) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch((e) => {
+      console.warn('Kaydedilemedi', e);
+      notify('Kaydedilemedi', 'Son değişiklikler cihaza yazılamadı. Depolama alanını kontrol et.');
+    });
+  }, []);
 
   useEffect(() => {
     (async () => {
+      let raw: string | null = null;
       try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw) setData(migrate(JSON.parse(raw)));
+        raw = await AsyncStorage.getItem(STORAGE_KEY);
+        if (raw) setData(relocateImages(migrate(JSON.parse(raw))));
       } catch (e) {
         console.warn('Veriler okunamadı', e);
+        // Bozuk içerik yedeklenir; depo hiç okunamadıysa bu oturumda üzerine yazılmaz
+        if (raw) await AsyncStorage.setItem(`${STORAGE_KEY}/bozuk`, raw).catch(() => {});
+        else canWrite.current = false;
       } finally {
         setReady(true);
       }
@@ -121,12 +105,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
+    unsaved.current = data;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data)).catch((e) => console.warn('Kaydedilemedi', e));
-    }, 150);
+    saveTimer.current = setTimeout(flush, 150);
     syncNotifications(data);
-  }, [data, ready]);
+  }, [data, ready, flush]);
+
+  // Uygulama kapatılırken bekleyen kayıt kaybolmasın
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') flush();
+    });
+    return () => sub.remove();
+  }, [flush]);
 
   const update = useCallback((fn: (d: AppData) => AppData) => setData((d) => fn(d)), []);
 
@@ -149,8 +140,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
+    let stale = false;
     const run = () => {
-      fetchFuelPrices(province).then(applyPrices);
+      // Şehir değiştiyse eski şehrin geç gelen yanıtı yok sayılır
+      fetchFuelPrices(province).then((p) => {
+        if (!stale) applyPrices(p);
+      });
     };
     const first = setTimeout(run, 0);
     const timer = setInterval(run, REFRESH_MS);
@@ -158,6 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (s === 'active' && Date.now() - lastFetch.current > 5 * 60 * 1000) run();
     });
     return () => {
+      stale = true;
       clearTimeout(first);
       clearInterval(timer);
       sub.remove();
@@ -180,6 +176,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           id: existing?.id ?? uid(),
           createdAt: existing?.createdAt ?? new Date().toISOString(),
         };
+        if (existing?.photoUri !== vehicle.photoUri) deleteStoredImage(existing?.photoUri);
         update((d) => ({
           ...d,
           vehicles: upsert(d.vehicles, vehicle),
@@ -189,6 +186,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       deleteVehicle: (id) =>
         update((d) => {
+          deleteStoredImage(d.vehicles.find((v) => v.id === id)?.photoUri);
           d.fuel.filter((r) => r.vehicleId === id).forEach((r) => deleteStoredImage(r.receiptUri));
           d.parking.filter((p) => p.vehicleId === id).forEach((p) => deleteStoredImage(p.photoUri));
           const vehicles = d.vehicles.filter((v) => v.id !== id);
@@ -209,18 +207,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         update((d) => ({ ...d, docs: upsert(d.docs, { ...input, id: input.id ?? uid() }) })),
       deleteDoc: (id) => update((d) => ({ ...d, docs: d.docs.filter((x) => x.id !== id) })),
       saveMaintenance: (input) =>
-        update((d) => {
-          const prev = input.id ? d.maintenance.find((x) => x.id === input.id) : undefined;
-          const next = { ...d, maintenance: upsert(d.maintenance, { ...input, id: input.id ?? uid() }) };
-          const settled = { ...next, vehicles: settleKm(next, input.vehicleId, prev?.km) };
-          return { ...settled, vehicles: bumpKm(settled.vehicles, input.vehicleId, input.km) };
-        }),
-      deleteMaintenance: (id) =>
-        update((d) => {
-          const prev = d.maintenance.find((x) => x.id === id);
-          const next = { ...d, maintenance: d.maintenance.filter((x) => x.id !== id) };
-          return prev ? { ...next, vehicles: settleKm(next, prev.vehicleId, prev.km) } : next;
-        }),
+        update((d) => ({ ...d, maintenance: upsert(d.maintenance, { ...input, id: input.id ?? uid() }) })),
+      deleteMaintenance: (id) => update((d) => ({ ...d, maintenance: d.maintenance.filter((x) => x.id !== id) })),
       saveFuel: (input) =>
         update((d) => {
           const prev = input.id ? d.fuel.find((x) => x.id === input.id) : undefined;
@@ -230,21 +218,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const key = vehicle ? priceKeyFor(vehicle.fuelType) : undefined;
           const fuelPrices =
             key === 'lpg' && input.date >= (d.settings.fuelPrices.lpgDate ?? '')
-              ? { ...d.settings.fuelPrices, lpg: input.pricePerLiter, lpgDate: input.date }
+              ? { ...d.settings.fuelPrices, lpg: input.pricePerLiter, lpgDate: input.date, lpgManual: undefined }
               : d.settings.fuelPrices;
-          const next = { ...d, fuel: upsert(d.fuel, { ...input, id: input.id ?? uid() }) };
           return {
-            ...next,
-            vehicles: bumpKm(settleKm(next, input.vehicleId, prev?.km), input.vehicleId, input.km),
+            ...d,
+            fuel: upsert(d.fuel, { ...input, id: input.id ?? uid() }),
             settings: { ...d.settings, fuelPrices },
           };
         }),
       deleteFuel: (id) =>
         update((d) => {
-          const prev = d.fuel.find((x) => x.id === id);
-          deleteStoredImage(prev?.receiptUri);
-          const next = { ...d, fuel: d.fuel.filter((x) => x.id !== id) };
-          return prev ? { ...next, vehicles: settleKm(next, prev.vehicleId, prev.km) } : next;
+          deleteStoredImage(d.fuel.find((x) => x.id === id)?.receiptUri);
+          return { ...d, fuel: d.fuel.filter((x) => x.id !== id) };
         }),
       saveParking: (p) =>
         update((d) => {
@@ -261,14 +246,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateFuelPrices: (p) =>
         update((d) => ({ ...d, settings: { ...d.settings, fuelPrices: { ...d.settings.fuelPrices, ...p } } })),
       resetAll: async () => {
+        data.vehicles.forEach((v) => deleteStoredImage(v.photoUri));
         data.fuel.forEach((r) => deleteStoredImage(r.receiptUri));
         data.parking.forEach((p) => deleteStoredImage(p.photoUri));
         await AsyncStorage.removeItem(STORAGE_KEY);
         setData(DEFAULT_DATA);
+        // Şehir değişmediyse yenileme tetiklenmez; fiyatlar hemen geri gelsin
+        fetchFuelPrices(DEFAULT_DATA.settings.fuelProvince).then(applyPrices);
       },
       refreshFuelPrices,
     };
-  }, [data, ready, update, refreshFuelPrices]);
+  }, [data, ready, update, refreshFuelPrices, applyPrices]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

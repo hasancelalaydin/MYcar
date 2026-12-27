@@ -7,6 +7,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '@/lib/store';
 import { colors } from '@/theme';
 
+// Beklenmedik bir hata uygulamayı kapatmak yerine yeniden deneme ekranı gösterir
+export { ErrorBoundary } from 'expo-router';
+
 // Bir ekran doğrudan açılsa bile (bildirim, bağlantı, tarayıcıda sayfa yenileme) altında sekmeler olsun; geri tuşu hep çalışsın
 export const unstable_settings = { anchor: '(tabs)' };
 

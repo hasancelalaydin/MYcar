@@ -5,6 +5,7 @@ import { diagnose } from '../src/lib/ai/diagnose.ts';
 import { FAULTS } from '../src/lib/ai/faults.ts';
 import { linearRegression, robustZScores } from '../src/lib/ai/stats.ts';
 import type { AppData } from '../src/lib/types.ts';
+import { BLIND_TEST_3, BLIND_TEST_4, BLIND_TEST_5, BLIND_UNRELATED_3, BLIND_UNRELATED_4, BLIND_UNRELATED_5 } from './kor-test-3-5.mts';
 import { BLIND_TEST, BLIND_TEST_2, BLIND_UNRELATED, BLIND_UNRELATED_2, HARD_TEST, REAL_TEST } from './zor-test.mts';
 
 // Araç bağlamı olmadan (yalnızca metin modeli) değerlendirilir
@@ -84,7 +85,8 @@ const TEST: [string, string][] = [
 /** Araçla ilgisiz girişler: model bunlarda tahmin göstermemeli */
 const UNRELATED = ['bugün hava çok güzel', 'nasılsın', 'yarın toplantım var', 'pizza sipariş ettim', 'asdfgh', 'futbol maçı izledim'];
 
-const labels = FAULTS.map((f) => f.id);
+// Elektrikli araca özgü sınıf araç bilgisi olmadan gösterilmez; bu genel ölçüme katılmaz (testleri src/lib/__tests__/ai.test.ts)
+const labels = FAULTS.filter((f) => !f.electricOnly).map((f) => f.id);
 const confusion = new Map<string, Map<string, number>>(labels.map((l) => [l, new Map()]));
 let top1 = 0;
 let top3 = 0;
@@ -117,7 +119,7 @@ console.log(`  Makro F1 skoru       : ${(f1Sum / labels.length).toFixed(3)}`);
 if (wrong.length) console.log('  Yanlış tahminler:\n' + wrong.join('\n'));
 
 // Zor test setleri: farklı kelimelerle yazılmış gerçekçi belirtiler (uygulamada "anlaşılmadı" dönenler de yanlış sayılır)
-for (const [name, SET] of [["ZOR TEST SETİ", HARD_TEST], ["GERÇEKÇİ TEST (yazım hatalı, Türkçe karaktersiz)", REAL_TEST], ["KÖR TEST 1 (hataları sonradan düzeltildi)", BLIND_TEST], ["KÖR TEST 2 (ilk ölçüm %96 raporda kullanılır; hataları sonra düzeltildi)", BLIND_TEST_2]] as const) {
+for (const [name, SET] of [["ZOR TEST SETİ", HARD_TEST], ["GERÇEKÇİ TEST (yazım hatalı, Türkçe karaktersiz)", REAL_TEST], ["KÖR TEST 1 (hataları sonradan düzeltildi)", BLIND_TEST], ["KÖR TEST 2 (önceki modelle ilk ölçüm %96; hataları sonra düzeltildi)", BLIND_TEST_2], ["GELİŞTİRME SETİ 3 (hatalarına bakıldı)", BLIND_TEST_3], ["GELİŞTİRME SETİ 4 (hatalarına bakıldı)", BLIND_TEST_4], ["KÖR TEST 5 (model dondurulduktan sonra yazıldı)", BLIND_TEST_5]] as const) {
   let ok = 0, ok3 = 0, notUnderstood = 0;
   const miss: string[] = [];
   for (const [text, expected] of SET) {
@@ -139,6 +141,8 @@ const ALL_UNRELATED = [...UNRELATED, ...BLIND_UNRELATED];
 const rejected2 = BLIND_UNRELATED_2.filter((t) => !diagnose(t, DEFAULT_DATA).understood).length;
 const rejected = ALL_UNRELATED.filter((t) => !diagnose(t, DEFAULT_DATA).understood).length;
 console.log(`  İlgisiz girişleri reddetme: ${rejected}/${ALL_UNRELATED.length} (kör ilgisiz set: ${rejected2}/${BLIND_UNRELATED_2.length})`);
+for (const [name, set] of [['set 3', BLIND_UNRELATED_3], ['set 4', BLIND_UNRELATED_4], ['kör set 5', BLIND_UNRELATED_5]] as const)
+  console.log(`  İlgisiz ${name}: ${set.filter((t) => !diagnose(t, DEFAULT_DATA).understood).length}/${set.length}`);
 
 // Kullanım modeli: bilinen eğimli yapay veride regresyon doğru eğimi bulmalı
 const days = [0, 13, 26, 40, 52, 66, 79, 91];
